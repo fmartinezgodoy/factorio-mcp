@@ -20,7 +20,7 @@ TURNS = """
 local poll = chat.poll
 local step = 0
 function chat.poll(player, nonce)
-  if not player.gui.top.copilot_toggle then return poll(player, nonce) end
+  if not player.gui.screen.copilot_toggle then return poll(player, nonce) end
   local history = storage.copilot_chat.history
   if step < 2 and #history == step * 2 then
     poll(player, nonce)

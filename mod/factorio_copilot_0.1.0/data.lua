@@ -6,3 +6,11 @@ data:extend{{
   scale = 0.5,
   flags = {"gui-icon"},
 }}
+
+data:extend{{
+  type = "custom-input",
+  name = "copilot-toggle-chat",
+  key_sequence = "COMMAND + I",
+  consuming = "game-only",
+  action = "lua",
+}}

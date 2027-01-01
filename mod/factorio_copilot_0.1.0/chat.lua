@@ -65,12 +65,42 @@ local function close(player)
   frame.destroy()
 end
 
+-- The minimap has no relative GUI anchor. Its bottom edge is about 400 UI
+-- units down. Keep the 40-unit button centered 50 units from the right edge.
+local function position_button(player, icon)
+  local scale, screen = player.display_scale, player.display_resolution
+  icon.location = {
+    x = math.max(0, math.floor(screen.width - 70 * scale)),
+    y = math.max(0, math.floor(math.min(416 * scale, screen.height - 48 * scale)))
+  }
+end
+
 local function button(player)
-  return player.gui.top.copilot_toggle or player.gui.top.add{
+  local icon = player.gui.screen.copilot_toggle
+  if icon then return icon end
+  -- Existing saves can contain the old top-left button.
+  local legacy = player.gui.top.copilot_toggle
+  if legacy then legacy.destroy() end
+  icon = player.gui.screen.add{
     type = "sprite-button", name = "copilot_toggle", style = "mod_gui_button",
     sprite = "copilot-codex", tooltip = {"copilot-chat.tooltip"}
   }
+  icon.style.size = 40
+  position_button(player, icon)
+  if state().unread then icon.number = 1 end
+  return icon
 end
+
+local function reposition(event)
+  local player = game.get_player(event.player_index)
+  if not player or game.is_multiplayer() then return end
+  local icon = player.gui.screen.copilot_toggle
+  if icon then position_button(player, icon) end
+end
+
+script.on_event(defines.events.on_player_display_scale_changed, reposition)
+script.on_event(defines.events.on_player_display_resolution_changed, reposition)
+script.on_event(defines.events.on_player_display_density_scale_changed, reposition)
 
 function M.toggle(player)
   if game.is_multiplayer() then return end
@@ -179,6 +209,11 @@ local function interact(event)
   elseif element.name == "send" then M.submit(player) end
 end
 
+script.on_event("copilot-toggle-chat", function(event)
+  local player = game.get_player(event.player_index)
+  if player then M.toggle(player) end
+end)
+
 script.on_event(defines.events.on_gui_click, interact)
 script.on_event(defines.events.on_gui_confirmed, interact)
 script.on_event(defines.events.on_gui_closed, interact)
@@ -186,13 +221,14 @@ script.on_nth_tick(30, function()
   if game.is_multiplayer() then
     for _, player in pairs(game.connected_players) do
       if player.gui.top.copilot_toggle then player.gui.top.copilot_toggle.destroy() end
+      if player.gui.screen.copilot_toggle then player.gui.screen.copilot_toggle.destroy() end
       if player.gui.screen.copilot_panel then player.gui.screen.copilot_panel.destroy() end
     end
     return
   end
   local player = game.connected_players[1]
   if not player then return end
-  if not player.gui.top.copilot_toggle then button(player).number = state().unread and 1 or nil end
+  if not player.gui.screen.copilot_toggle then button(player) end
   if state().waiting and (not pending or game.tick - pending.tick > (pending.id and 36000 or 600)) then
     finish(player, "error", {"copilot-chat.interrupted"})
   elseif player.gui.screen.copilot_panel and previous_status ~= status(player) then

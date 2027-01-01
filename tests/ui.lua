@@ -1,5 +1,14 @@
 -- Test only on a temporary mod copy in an isolated --test-scenario.
 -- Append this file to the copy's control.lua, after require("chat").
+-- Simulate a save with the original top-left button and an unread reply.
+script.on_nth_tick(47, function()
+  if game.tick ~= 47 then return end
+  local player = game.connected_players[1]
+  player.gui.screen.copilot_toggle.destroy()
+  player.gui.top.add{type = "sprite-button", name = "copilot_toggle", sprite = "copilot-codex"}
+  storage.copilot_chat.unread = true
+end)
+
 script.on_nth_tick(121, function()
   if game.tick == 0 then return end
   local player = game.connected_players[1]
@@ -7,8 +16,22 @@ script.on_nth_tick(121, function()
     name = name or defines.events.on_gui_click
     script.get_event_handler(name){name = name, element = element, player_index = player.index}
   end
-  assert(player.gui.top.copilot_toggle)
-  click(player.gui.top.copilot_toggle)
+  local icon = player.gui.screen.copilot_toggle
+  assert(icon and icon.number == 1 and not player.gui.top.copilot_toggle)
+  local scale, screen = player.display_scale, player.display_resolution
+  assert(icon.location.x == math.floor(screen.width - 70 * scale))
+  assert(icon.location.y == math.floor(416 * scale))
+  local input = {player_index = player.index, input_name = "copilot-toggle-chat"}
+  local shortcut = script.get_event_handler(input.input_name)
+  shortcut(input)
+  assert(player.gui.screen.copilot_panel)
+  shortcut(input)
+  assert(not player.gui.screen.copilot_panel)
+  icon.location = {x = 0, y = 0}
+  script.get_event_handler(defines.events.on_player_display_resolution_changed)(input)
+  assert(icon.location.x == math.floor(screen.width - 70 * scale))
+  assert(icon.location.y == math.floor(416 * scale))
+  click(icon)
   local frame = player.gui.screen.copilot_panel
   assert(frame and not frame.entry.send.enabled)
   assert(not chat.poll(player, "ping").ready)
@@ -26,12 +49,12 @@ script.on_nth_tick(121, function()
   local response = {request_id = req.request_id, text = "48. [item=iron-ore]", failed = false}
   assert(chat.answer(player, response).accepted)
   assert(chat.answer(player, response).accepted)
-  assert(player.gui.top.copilot_toggle.number == 1 and not chat.matches(req.request_id))
+  assert(player.gui.screen.copilot_toggle.number == 1 and not chat.matches(req.request_id))
   chat.toggle(player)
   frame = player.gui.screen.copilot_panel
   assert(#frame.transcript.children == 4 and frame.entry.send.enabled)
   assert(frame.transcript.children[4].style.rich_text_setting == defines.rich_text_setting.disabled)
-  assert(not player.gui.top.copilot_toggle.number)
+  assert(not player.gui.screen.copilot_toggle.number)
   for i = 1, 8 do
     frame.entry.prompt.text = "Next"
     click(frame.entry.send)
@@ -44,7 +67,7 @@ script.on_nth_tick(121, function()
   frame.entry.prompt.text = "draft"
   click(frame, defines.events.on_gui_closed)
   assert(not player.gui.screen.copilot_panel)
-  click(player.gui.top.copilot_toggle)
+  shortcut(input)
   assert(player.gui.screen.copilot_panel.entry.prompt.text == "draft")
   chat.toggle(player)
   log("Passed in-game Codex UI checks.")
