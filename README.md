@@ -1,116 +1,159 @@
 # Factorio MCP
 
-Un copiloto para partidas individuales de Factorio 2.1. El servidor nativo en [Blood](https://github.com/anomalyco/blood) expone herramientas MCP por HTTP. Un mod Lua consulta el mundo y ejecuta las acciones mediante la [API de Factorio](https://lua-api.factorio.com/latest/classes/LuaHelpers.html#recv_udp). Ambos procesos se comunican por UDP local. No hace falta abrir un servidor multijugador ni editar el save.
+Use Codex to inspect, plan, and build your factory in single-player Factorio 2.1. A native [Blood](https://github.com/anomalyco/blood) server exposes MCP tools over HTTP. A Lua mod reads the game world and carries out actions through the [Factorio API](https://lua-api.factorio.com/latest/classes/LuaHelpers.html#recv_udp). The two communicate over local UDP. You can play without hosting a multiplayer server or editing your save.
 
-> «Revisá mis hornos. Quiero 15 placas de hierro por segundo. Calculá cuántos necesito, buscá espacio visible y mostrame el costo antes de colocar nada».
+> “Check my furnaces. I want 15 iron plates per second. Calculate how many furnaces I need, find a clear spot I can see, and show me the cost before placing anything.”
 
-Con la receta base y hornos de piedra, `plan_production` calcula 48 hornos y 15 minerales por segundo. El asistente propone la distribución. El juego valida cada ubicación y devuelve los materiales faltantes. Podés recibir el plano en el cursor, dejar fantasmas para los robots o pedirle al ingeniero de Codex que construya el conjunto con los materiales disponibles y una sola aprobación de obra.
+With the standard recipe and stone furnaces, `plan_production` calculates that you need 48 furnaces and 15 iron ore per second. Codex proposes a layout. Factorio checks each position and reports any missing materials. You can put the blueprint on your cursor, leave ghosts for construction robots, or approve the entire build for the Codex engineer to complete with the available materials.
 
-## Jugar en macOS con Steam y Codex CLI
+## Set up Factorio on macOS with Steam and Codex CLI
 
-Probado con Factorio 2.1.28, Blood 0.0.30, Apple Silicon y Codex CLI. Instalar Blood y las herramientas de desarrollo de Apple si vas a compilar desde el código fuente. La primera compilación descarga las dependencias oficiales de Blood fijadas en `package.lock`.
+Tested on Apple Silicon with Factorio 2.1.28, Blood 0.0.30, and Codex CLI. If you're building from source, install Blood and the Apple developer tools. The first build downloads the official Blood dependencies pinned in `package.lock`.
 
-1. Con Factorio cerrado, entrá al repositorio y ejecutá `./play --check`. Compila si falta el binario, genera una clave local y muestra las opciones de lanzamiento con la ruta exacta.
-2. En Steam, abrí **Factorio → Propiedades → General → Opciones de lanzamiento**. Agregá la línea que comienza con `--mod-directory`. Conservá las opciones previas compatibles. Esa carpeta separa el mod de tu directorio habitual de mods.
-3. Iniciá Factorio y verificá que **Factorio MCP Copilot** esté activo. Creá una partida nueva. Los [logros de partidas con mods](https://wiki.factorio.com/Achievements) se registran por separado y no se sincronizan con Steam.
-4. Ejecutá `./play --pair`. Copia la clave al portapapeles. Pegala en **Ajustes de mods → Por jugador → Clave de vinculación local** y aplicá los cambios. Volvé al personaje y dejá correr el juego.
-5. Ejecutá `./play --chat` y dejá la terminal abierta. Pulsá **⌘I** en Mac (**Ctrl+I** en Windows y Linux) o hacé clic en la nube de Codex debajo del minimapa, cerca del borde derecho. Hacé clic en el campo de texto, escribí «¿Qué tengo en el inventario y qué estoy investigando?» y pulsá Enter. Para detener el puente usá Ctrl+C en la terminal.
+1. Close Factorio, open a terminal in the repository, and run `./play --check`. The launcher builds the executable if it's missing, generates a local pairing token if needed, and prints the Steam launch options with the exact path to the mod.
+2. In Steam, go to **Factorio → Properties → General → Launch Options**. Add the line that starts with `--mod-directory`. Keep any compatible options you already use. This puts the copilot in a separate mod directory.
+3. Start Factorio, check that **Factorio MCP Copilot** is enabled, and start a new game. Factorio tracks [achievements in modded games](https://wiki.factorio.com/Achievements) separately and does not sync them to Steam.
+4. Run `./play --pair` to copy the token to your clipboard. Paste it into **Mod settings → Per player → Local pairing token** and apply the changes. Return to your character and leave the game running.
+5. Run `./play --chat` and leave the terminal open. Press **⌘I** on Mac (**Ctrl+I** on Windows and Linux) or click the Codex icon below the minimap near the right edge. Click the text field, type “What's in my inventory and what am I researching?”, and press Enter. To stop the bridge, press **Ctrl+C** in the terminal.
 
-Las veces siguientes alcanza con abrir la partida y ejecutar `./play --chat`. Para usar la interfaz de terminal seguí usando `./play` sin argumentos. Elegí una de las dos por vez. Después de actualizar el código, recompilá con `blood build -o ./copilot` y reiniciá el juego. Para volver a tu configuración habitual, quitá de Steam las dos opciones que agregaste antes de abrir otra partida. El directorio de partidas guardadas se comparte.
+For later sessions, load your save and run `./play --chat`. To use the terminal interface, run `./play` without arguments. Use one interface at a time.
 
-## Ingeniero de Codex
+After updating the code, rebuild with `blood build -o ./copilot` and restart the bridge and Factorio. To restore your usual mod setup, remove the two launch options you added in Steam before opening another game. Both setups share the same save directory.
 
-Funciona por defecto en partidas individuales. Podés seguir jugando mientras Codex fabrica, construye o desmonta en otra parte de la superficie. Probá con «Ampliá la mina del norte, usá las cintas de los cofres y fabricá a mano las que falten».
+## The Codex engineer
 
-El ingeniero aparece al ejecutar su primer pedido físico. Es azul, lleva el nombre Codex y conserva su mochila y su cola en la partida. Cada superficie tiene su propio ingeniero para mantener separados los recursos. Comparte tu equipo y sus investigaciones. Está desarmado, fuera de la selección militar automática y protegido contra daño. No bloquea el paso.
+The independent engineer is enabled by default in single-player games. You can keep playing while Codex crafts, builds, or dismantles structures elsewhere on the same surface.
 
-**Abastecimiento automático.** La aprobación de fabricación u obra incluye la búsqueda de los materiales necesarios. El mod vuelve a comprobar las existencias al ejecutar y toma solo lo que falta en este orden.
+> “Expand the northern mine. Use the belts in storage and handcraft any that are missing.”
 
-1. La mochila del ingeniero.
-2. Los cofres normales, de almacenamiento y proveedores de tu equipo en zonas exploradas de esa superficie. Se excluyen los solicitadores, los búfer, los inoperables y los marcados para desmontar. Tampoco se vacían máquinas, vehículos ni vagones.
-3. Tu inventario principal. Si hace falta, Codex vuelve hasta vos y toma el faltante sin una consulta adicional.
+The blue character labeled **Codex** appears when it starts its first physical job. Its inventory and crafting queue persist in the save. Each surface has its own engineer, keeping resources separate. The engineer shares your team and research. It is unarmed, immune to damage, and excluded from automatic military targeting. You can walk through it.
 
-Se consumen objetos reales de calidad normal. La previsualización y las consultas no retiran nada. Los materiales recuperados y los sobrantes quedan con Codex. Para recibirlos, escribí `/codex-return` en la consola de Factorio. Si te falta espacio, Codex conserva el resto. La cola sigue corriendo.
+### Where materials come from
 
-**Trabajo remoto.** El ingeniero se teletransporta dentro de zonas ya exploradas, incluso sin cobertura de radar actual. Para un lote extenso puede hacer varias paradas con una aprobación. Se comprueban el terreno, las colisiones, el alcance y la identidad de cada objetivo de desmontaje. Tu posición, tu cursor, tu cola y tu TP de emergencia se mantienen independientes. Si estás ocupando una casilla necesaria, liberala para poder construir.
+Approving a crafting or construction order also authorizes Codex to collect the materials it needs. The mod checks stock again when the job starts and draws only the required quantities, in order.
 
-Para volver al modo clásico, desactivá **Ajustes de mods → Por jugador → Ingeniero independiente de Codex**. El cambio invalida las propuestas pendientes. Podés recuperar el contenido de su inventario incluso en modo clásico.
+1. **The engineer's inventory.**
+2. **Your team's chests** in explored areas of the current surface. Codex uses regular chests, storage chests, and active and passive provider chests. It skips requester and buffer chests, inoperable chests, and chests marked for deconstruction. It leaves machines, vehicles, and wagons alone.
+3. **Your main inventory.** If supplies still fall short, Codex comes to you and takes the remaining items without a separate prompt.
 
-## Chat dentro del juego
+Jobs consume real, normal-quality items. Inspections and previews leave inventories untouched. Codex keeps recovered materials and spare items. Type `/codex-return` in the Factorio console to collect them. If your inventory fills up, Codex keeps the rest. Its crafting queue continues to run.
 
-El mismo atajo minimiza el panel al ícono y lo restaura en el último mensaje, con el borrador y la posición del panel intactos. Si hay una aprobación pendiente, muestra primero el encabezado de la solicitud. Al abrir con el teclado, el campo de texto espera un clic para que puedas volver a pulsar el atajo enseguida. Al abrir desde el ícono podés escribir directamente. Para cambiar el atajo, buscá **Mostrar o minimizar el chat de Codex** en **Ajustes → Controles**. Podés mover el panel por la barra de título, cerrarlo y seguir jugando. El botón muestra un aviso si llegó una respuesta mientras estaba minimizado o cerrado. Se procesa un mensaje por vez. El juego debe estar corriendo para intercambiar datos. Los mensajes tienen un límite de 1600 bytes y las respuestas se recortan a 6000 bytes como máximo.
+### Working at a distance
 
-- **Sesión por partida.** El primer envío en una partida nueva crea un hilo local de Codex llamado **Factorio · …**. El panel y la app comparten ese hilo. Los envíos desde el juego usan `codex exec resume` y el puente consulta el historial con [Codex App Server](https://learn.chatgpt.com/docs/app-server).
-- **Historial.** El save contiene los últimos 12 mensajes y una clave de asociación. Las copias de un save ya vinculado comparten hilo en la misma Mac. La relación con el ID de Codex se guarda localmente en `threads/` junto a la clave de vinculación. El historial completo lo gestiona la CLI. Al compartir el save también compartís los mensajes visibles.
-- **Acceso.** Usá una CLI autenticada (`codex login status`). Los mensajes y los resultados consultados se envían a Codex con tu cuenta. Cada turno iniciado desde el juego se ejecuta con configuración aislada, sin herramientas de shell ni apps y con el MCP local. Los pedidos de cambio se revisan dentro del juego. Para limitar el chat a consultas, ejecutá `FACTORIO_MODE=advisor ./play --chat`.
-- **Interrupciones.** Un turno vence después de cuatro minutos de ejecución de la CLI. Si recargás, se descarta el envío pendiente y el mod rechaza las acciones de ese turno. Revisá el estado del juego antes de pedir que se repita un cambio.
+Codex can teleport within explored areas, even outside current radar coverage. A single approval can cover several stops on a large job. The mod checks terrain, collisions, reach, and the identity of each structure or ghost targeted for removal.
 
-### Aprobar un pedido
+Your character stays put. Your cursor, crafting queue, and emergency teleport cooldown are unaffected. If you're standing on a tile the build needs, step aside to clear it.
 
-Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, fabricar a mano, construir, desmontar estructuras, cancelar fantasmas, teletransportarte o evaluar Lua, el panel muestra la acción y sus parámetros. Si está minimizado, el ícono muestra un aviso. Abrilo con **⌘I**. Revisá la superficie, las posiciones, las orientaciones y las recetas o, para Lua, el código completo. Elegí **Aprobar** o **Rechazar** con el botón izquierdo. Escribir «sí» o pulsar Enter no alcanza. Una aprobación vale una sola vez para ese pedido. Los robots pueden empezar a construir apenas se colocan los fantasmas.
+To switch to classic mode, turn off **Mod settings → Per player → Independent Codex engineer**. Switching modes invalidates pending proposals. You can still use `/codex-return` in classic mode.
 
-El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, cambiás de personaje o superficie, o recargás la partida, el pedido puede vencer antes. El puente deja de esperar tras 55 segundos de reloj. Ante un error después de aprobar, inspeccioná el mundo antes de pedir otro intento.
+## In-game chat
 
-**Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Para empezar hacen falta los materiales y espacio para colocar las piezas. En modo clásico también necesitás el cursor vacío.
+Press **⌘I** to minimize or restore the panel. It remembers your draft and panel position and reopens at the latest message. If a request needs approval, the panel opens at the top of that request.
 
-**Posicionamiento en modo clásico.** Si te falta alcance o estás parado sobre la obra, el agente puede incluir un TP en el lote de construcción o desmontaje. El mod busca un lugar libre y visible en la misma superficie desde donde puedas alcanzar todo el lote. El panel muestra el destino junto a las piezas. Si rechazás el pedido, te quedás donde estás. Si aceptás, se verifica otra vez el destino y quedás en la nueva posición después del trabajo. Tenés que estar a pie. Este TP funciona aunque se esté recargando el de emergencia y conserva el tiempo de recarga. Si no hay una posición común, dividí la obra por zonas o usá fantasmas.
+When you open the panel with the keyboard, click the text field to start typing. This leaves the shortcut available so you can immediately minimize the panel again. Opening the panel from the icon focuses the text field automatically. To change the shortcut, find **Show or minimize Codex chat** under **Settings → Controls**.
 
-Si el motor rechaza una colocación durante la ejecución, el lote se detiene. Las piezas ya instaladas se conservan. Revisá `placed`, `complete`, `consumed` y, si corresponde, `failed_index` antes de preparar lo que falta.
+Drag the title bar to move the panel, or close it and keep playing. The icon shows a notification when a reply arrives while the panel is closed or minimized. The bridge handles one message at a time and exchanges data while the game is running. Messages are limited to 1,600 bytes. The panel truncates replies at 6,000 bytes.
 
-**Fabricación manual.** Probá con «Construí esta línea y fabricá a mano lo que falte». El agente puede pedirte una aprobación para agregar varias recetas a la cola de Codex o, en modo clásico, a la tuya. Después de fabricar, la construcción se aprueba por separado. Factorio reserva los ingredientes del inventario, agrega los pasos intermedios y usa el tiempo normal. Para tres cintas amarillas se ejecuta dos veces la receta y obtenés cuatro. Las placas que requieren un horno siguen necesitando fundición.
+### Sessions, history, and privacy
 
-Codex comprueba los ingredientes del conjunto antes de abastecerse. En el modo clásico cada receta se comprueba por separado. Si varias compiten por los mismos materiales, el pedido puede detenerse a mitad de camino. Lo que ya entró en la cola sigue su curso. `complete` indica que todo entró en la cola. Para saber si terminó, consultá `inspect_crafting` y el inventario.
+- **One thread per save.** The first message in a new game creates a local Codex thread named **Factorio · …**. The panel and the desktop app share that thread. In-game messages use `codex exec resume`. The bridge reads the history through [Codex App Server](https://learn.chatgpt.com/docs/app-server).
+- **Saved history.** The save contains the last 12 messages and a key that identifies the conversation. Copies of a linked save on the same Mac share the thread. The bridge stores the mapping to the Codex thread ID locally in `threads/` next to the pairing token. The CLI manages the full history. **Sharing your save also shares the messages stored in it.**
+- **Access.** Check that you're signed in with `codex login status`. The bridge sends messages and tool results to Codex through your account. Each in-game turn runs with an isolated configuration that gives Codex access to the local Factorio MCP server and disables shell and app tools. You review proposed changes in the game. For read-only chat, run `FACTORIO_MODE=advisor ./play --chat`.
+- **Interruptions.** A turn times out after four minutes of CLI execution. Reloading the save discards the pending message and causes the mod to reject actions from that turn. Check the factory before asking Codex to repeat a change.
 
-**Reemplazar una instalación.** Podés pedir «Desmontá las perforadoras viejas, construí sobre los fantasmas de esta etapa y dejá los demás para después». El retiro y la construcción se aprueban por separado, una vez por lote. Para desmontar hace falta espacio en el inventario del ingeniero. En modo clásico andá a pie y dejá espacio en el tuyo. El mod verifica la identidad de cada objetivo y el alcance antes de mostrar el pedido y al aprobar. Usa la acción de minado del personaje, incluso para las estructuras que colocaste vos. Revisá antes el contenido de las máquinas y vaciá los fluidos que quieras conservar. Cancelar un fantasma no devuelve materiales. Si Factorio interrumpe el retiro, lo ya desmontado se mantiene. Revisá `removed`, `complete` y `failed_index` antes de continuar.
+### Review a request
 
-Podés construir directamente sobre un fantasma de tu equipo si coinciden el nombre, el centro, la orientación y la calidad normal. Se consume la pieza del inventario. Para cambiar de pieza u orientación, cancelá primero el fantasma incompatible. Los planos con receta explícita y las cintas subterráneas requieren una ubicación libre.
+When you run `./play --chat`, the panel shows the action and its parameters before Codex places ghosts, delivers a blueprint, queues handcrafting, builds, dismantles structures, cancels ghosts, teleports your character, or evaluates Lua.
 
-### Escribir desde Codex en Mac
+If the panel is minimized, the icon shows a notification. Open it with **⌘I**. Review the surface, positions, directions, and recipes. For Lua requests, review the full code. Left-click **Approve** or **Reject**. Typing “yes” or pressing Enter does not approve a request. Each approval applies once to the request shown. **Construction robots may start as soon as ghosts appear.**
 
-1. Mantené abierto `./play --chat` y pulsá **Codex ↗** en el panel. El botón [abre el hilo asociado](https://learn.chatgpt.com/docs/reference/commands) en la app de escritorio. Para partidas con un hilo antiguo de `exec`, la primera apertura crea una copia normal con su historial y usa esa copia en adelante. Conserva el original.
-2. Escribí en ese hilo de la app. Al terminar el turno, el texto de tu mensaje y la respuesta final llegan a la partida, incluso con el panel minimizado. El puente revisa los últimos turnos cada pocos segundos. No copia imágenes, llamadas a herramientas ni comentarios de progreso. El panel conserva hasta seis intercambios recientes y recorta los textos largos. No compartas datos sensibles en el hilo si vas a distribuir el save.
-3. Para volver a escribir desde Factorio, esperá a que termine el turno de la app. Codex admite un solo escritor por hilo. Si la app sigue reteniendo la sesión, cerrá el hilo o salí de la app y volvé a enviar el borrador después de revisar la partida. El puente no reenvía automáticamente un mensaje fallido.
+At normal game speed, you have up to 50 seconds to decide. A lost connection, a change of character or surface, or a reload can make the request expire sooner. The bridge stops waiting after 55 seconds of real time. If an error occurs after you approve a request, inspect the world before trying again.
 
-La app de escritorio usa sus propios permisos y herramientas. Compartir el historial no registra el MCP de Factorio en la app. Para inspeccionar el mundo o pedir acciones con aprobación en el juego, enviá el pedido desde el panel. Si el puente está apagado o la partida en pausa, la sincronización espera a que vuelvan a estar disponibles. El botón de escritorio usa `/usr/bin/open` en macOS.
+### Build a batch
 
-## Permisos
+> “Check what's already built and place all the missing pieces in one batch.”
 
-| Comando | Herramientas habilitadas en el servidor |
+The panel shows totals by type and the position and direction of every piece. Chat accepts one physical build proposal per turn, with up to 128 pieces in an 8,192-byte packet. The mod validates the entire layout before asking for approval and again at execution. You need enough materials and room for every piece. Classic mode also requires an empty cursor.
+
+In **classic mode**, if a piece is out of reach or you're standing on the site, Codex can include a teleport in the build or removal request. The mod looks for a clear, visible spot on the same surface within reach of the entire batch. The panel shows the destination alongside the pieces. Rejecting the request leaves you in place. If you approve, the mod checks the destination again and leaves you there after the job. You must be on foot. This move works during the emergency teleport cooldown and leaves that timer unchanged. If no single spot works, split the job by area or use ghosts.
+
+If Factorio rejects a placement during execution, the batch stops. Pieces already placed stay in the world. Check `placed`, `complete`, `consumed`, and, when present, `failed_index` before planning the remaining work.
+
+### Handcraft missing items
+
+> “Build this line and handcraft whatever is missing.”
+
+One approval can add several recipes to the engineer's queue or, in classic mode, to yours. You approve construction separately after crafting. Factorio reserves the ingredients, queues intermediate steps, and uses normal crafting times. If you request three yellow belts, the recipe runs twice and produces four. Plates that require a furnace still need smelting.
+
+Codex checks the ingredients for the entire order before collecting supplies. Classic mode checks each recipe separately. Recipes that compete for ingredients may cause the order to stop partway through. Anything already queued continues. Here, `complete` means the whole order entered the queue. Check `inspect_crafting` and the relevant inventory to see whether production has finished.
+
+### Replace an existing installation
+
+> “Dismantle the old drills, build over the ghosts for this stage, and keep the rest for later.”
+
+You approve removal and construction separately, once per batch. Leave room in the engineer's inventory for recovered items. In classic mode, stay on foot and leave room in your own inventory.
+
+The mod checks each target's identity and reach before showing the request and again at approval. It uses the character's normal mining action, including for structures you placed yourself. Check machine contents and drain any fluids you want to keep. Canceling a ghost returns no materials. If removal stops partway through, the structures already dismantled stay removed. Check `removed`, `complete`, and `failed_index` before continuing.
+
+You can build directly over a friendly ghost when the name, center, direction, and normal quality match. Building consumes the corresponding inventory item. To change the piece or its direction, cancel the incompatible ghost first. Underground belts and blueprint entries with an explicit recipe require a free site.
+
+### Write from the Codex desktop app on Mac
+
+1. Keep `./play --chat` running and click **Codex ↗** in the panel to [open the linked thread](https://learn.chatgpt.com/docs/reference/commands) in the desktop app. For an older `exec` thread, the first launch creates a standard thread with a copy of its history. The bridge uses the copy from then on and keeps the original.
+2. Write in that thread. When the turn ends, your message and the final reply appear in Factorio, even with the panel minimized. The bridge checks recent turns every few seconds. It skips images, tool calls, and progress updates. The panel keeps up to six recent exchanges and truncates long messages. Avoid sensitive information if you plan to share the save.
+3. Wait for the desktop turn to finish before writing from Factorio. Codex allows one writer per thread. If the app still holds the session, close the thread or quit the app, check the game, and resend your draft. The bridge never resends a failed message automatically.
+
+The desktop app uses its own permissions and tools. Sharing a thread does not register the Factorio MCP server in the app. Send requests from the in-game panel to inspect the world or propose actions for approval. Sync pauses when the bridge is offline or the game is paused. The desktop button uses `/usr/bin/open` on macOS.
+
+## Permissions
+
+| Command | Tools available on the server |
 | --- | --- |
-| `FACTORIO_MODE=advisor ./play` | Inspección de la partida y la cola manual, cálculo y previsualización |
-| `FACTORIO_MODE=architect ./play` | Lo anterior más entrega de planos y colocación de fantasmas |
-| `./play` | Modo `builder` por defecto. Suma fabricación manual, construcción, desmontaje, cancelación de fantasmas, posicionamiento y TP de emergencia |
-| `FACTORIO_ALLOW_LUA=1 ./play` | Agrega Lua de lectura al modo elegido. Requiere además la opción del mod |
+| `FACTORIO_MODE=advisor ./play` | Inspect the game, the engineer, and the crafting queue. Calculate production and preview blueprints. |
+| `FACTORIO_MODE=architect ./play` | All advisor tools, plus blueprint delivery and ghost placement. |
+| `./play` | The default `builder` mode adds handcrafting, construction, dismantling, ghost cancellation, positioning, and emergency teleportation. |
+| `FACTORIO_ALLOW_LUA=1 ./play` | Add read-only Lua to the selected mode. Also enable **Allow read-only Lua expressions** in the mod settings. |
 
-Con `./play --chat` las herramientas sujetas a revisión llevan el prefijo `request_` y se ofrecen solo si el modo las permite. La CLI permite presentar esas solicitudes sin pedir otro diálogo en la terminal. El mod conserva los argumentos originales en memoria hasta el clic y vuelve a validar el mundo al ejecutar. Una versión anterior del mod rechazará las solicitudes.
+With `./play --chat`, tools that require review use the `request_` prefix and appear only when the selected mode allows them. The CLI can submit these requests without opening another approval prompt in the terminal. The mod keeps the original arguments in memory until you click and checks the game state again before acting. Older versions of the mod may reject these requests.
 
-Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directamente. La aprobación corresponde al cliente. Las herramientas con `confirm` exigen el booleano `true`. Para restringir el acceso de un agente, elegí el modo adecuado antes de iniciar el proceso. No compartas la clave con programas ajenos. Quien tenga acceso directo a UDP y a la clave puede saltarse el catálogo HTTP. Las reglas del juego se comprueban también en Lua.
+With `./play` or an external MCP client, use the tool names in the table below. The client handles approvals. Tools with a `confirm` argument require the boolean `true`. Select the appropriate mode before starting the process to restrict an agent's access.
 
-## Herramientas
+Keep the pairing token private. Anyone with direct UDP access and the token can bypass the HTTP tool catalog. The Lua mod also enforces the game rules.
 
-| Herramienta | Argumentos y efecto |
+## MCP tool reference
+
+### Inspection and planning
+
+| Tool | Arguments and behavior |
 | --- | --- |
-| `inspect_inventory` | Posición, superficie, tick, objetos por calidad y cooldown del jugador |
-| `inspect_engineer` | Modo independiente (`enabled`), presencia, posición, inventario y tamaño de la cola de Codex en esta superficie |
-| `inspect_crafting` | `recipes` opcional con hasta 16 nombres. Muestra la cola del trabajador activo, las unidades en cola sin contar intermedios (`queued_items`) y las que podrías fabricar ahora por receta (`craftable_items`, estimación hasta el límite del pedido en modo independiente). `wait_seconds` opcional de 0 a 15 para esperar a que se vacíe la cola |
-| `craft_items` | `confirm` y `items` con 1 a 16 entradas de `recipe` y `count` (de 1 a 1000 unidades de salida adicionales por receta). Admite recetas manuales desbloqueadas de un producto y cantidad fija. En el chat se llama `request_craft_items` |
-| `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales en áreas exploradas (visibles en modo clásico) con `unit_number` cuando existe. Los fantasmas tienen `name="entity-ghost"` y el nombre de la pieza en `ghost` |
-| `inspect_machine` | `x`, `y`. Estado, energía, inventarios, fluidos y receta según corresponda |
-| `research` | `recipe` o `technology` opcionales. Sin filtros devuelve progreso y opciones |
-| `production` | `item`. Producción y consumo por minuto en la superficie actual, calidad normal |
-| `plan_production` | `machine`, `recipe`, `product`, `per_second`. Capacidad teórica e insumos. Supone suministro continuo, sin módulos, bonus, combustible ni transporte |
-| `preview_blueprint` | `entities`. Valida el plano, cuenta los fantasmas compatibles, calcula el costo, las paradas y los faltantes (`missing_from_inventory`) y exporta una cadena si cabe en 4096 bytes. En modo independiente incluye las existencias del ingeniero, de los cofres y del jugador |
-| `deliver_blueprint` | `entities`. Entrega el plano al cursor vacío |
-| `place_ghosts` | `entities`, `confirm`. Conserva los fantasmas compatibles (`existing_ghosts`) y coloca los faltantes (`placed`). Verificá `complete`. Los robots pueden empezar en el acto |
-| `remove_entities` | `confirm` y `entities` con 1 a 64 objetivos de tu equipo. Por cada uno enviá `unit_number`, `x`, `y`, `name` y `ghost` booleano. Para un fantasma usá `ghost=true` y copiá en `name` el valor de `ghost` de la inspección. Codex se posiciona automáticamente. En modo clásico `auto_position=true` permite el TP del jugador. En el chat se llama `request_remove_entities` |
-| `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. Codex se posiciona automáticamente. En modo clásico `auto_position=true` permite el TP del jugador. En el chat se llama `request_build_entities` |
-| `build_entity` | Solo para clientes externos y terminal. `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del trabajador activo |
-| `teleport` | `x`, `y`, `confirm`. Destino visible y libre en la misma superficie, fuera de vehículos. Cada salto exitoso inicia 108 000 ticks de espera guardados por jugador, 30 minutos a 60 ticks/s. La pausa detiene el reloj |
-| `run_lua` | `code`, `confirm`. Desactivada por defecto. Hasta 512 bytes y 100 tokens sobre copias de datos de jugador, inventario e investigación |
+| `inspect_inventory` | Returns the player's position, surface, game tick, items by quality, and remaining emergency teleport cooldown. |
+| `inspect_engineer` | Reports whether independent mode is `enabled`, whether Codex is present on this surface, its position, inventory, and queue size. |
+| `inspect_crafting` | Optionally pass up to 16 names in `recipes`. Returns the active worker's queue, final items already queued (`queued_items`, excluding prerequisites), and the quantity each recipe could produce now (`craftable_items`). Independent mode estimates up to the order limit. Set `wait_seconds` from 0 to 15 to wait for the queue to empty. |
+| `inspect_area` | Supply both `x` and `y` or omit both to center on the player. Optionally set `radius` from 1 to 32 and filter by `name`. Returns friendly and neutral entities in explored areas, or visible areas in classic mode, with `unit_number` when available. Ghosts have `name="entity-ghost"` and store the building name in `ghost`. |
+| `inspect_machine` | Pass `x` and `y` to inspect status, power, inventories, fluids, and recipe where applicable. |
+| `research` | Optionally pass `recipe` or `technology`. Without filters, returns current research progress and available options. |
+| `production` | Pass `item` to get per-minute production and consumption for normal-quality items on the current surface. |
+| `plan_production` | Pass `machine`, `recipe`, `product`, and `per_second` to estimate capacity and input rates. Assumes a continuous supply and excludes modules, bonuses, fuel, and transport. |
+| `preview_blueprint` | Pass `entities` to validate the layout, count matching ghosts, and calculate costs, stops, and shortages (`missing_from_inventory`). In independent mode, this accounts for the engineer, eligible chests, and the player. Returns a blueprint string if it fits in 4,096 bytes. |
 
-### Planos y Lua
+### Actions
 
-Usá identificadores internos y centros absolutos de casilla. Para dimensiones impares usá medio entero y para pares un entero. Las direcciones norte, este, sur y oeste corresponden a 0, 4, 8 y 12. Ejemplo de entrada para `preview_blueprint` en terreno despejado y visible.
+| Tool | Arguments and behavior |
+| --- | --- |
+| `craft_items` | Pass `confirm` and 1–16 entries in `items`. Each entry takes a `recipe` and a `count` of 1–1,000 additional output items. Supports unlocked handcrafting recipes with a single product and a fixed yield. In chat, use `request_craft_items`. |
+| `deliver_blueprint` | Pass `entities` to put a blueprint on the player's empty cursor. |
+| `place_ghosts` | Pass `entities` and `confirm`. Keeps matching ghosts (`existing_ghosts`) and places missing ones (`placed`). Check `complete`. Robots can start building immediately. |
+| `remove_entities` | Pass `confirm` and 1–64 friendly targets in `entities`. Each takes `unit_number`, `x`, `y`, `name`, and a boolean `ghost`. For ghosts, set `ghost=true` and copy the inspection result's `ghost` value into `name`. In chat, use `request_remove_entities`. |
+| `build_entities` | Pass `entities` with `name`, `x`, `y`, and optional `direction` for each piece. One `confirm` covers the entire batch. In chat, use `request_build_entities`. |
+| `build_entity` | Terminal and external clients only. Pass `name`, `x`, `y`, optional `direction`, and `confirm`. Consumes one normal-quality item within the active worker's reach. |
+| `teleport` | Pass `x`, `y`, and `confirm`. The player must be out of a vehicle and the destination must be visible, clear, and on the same surface. Each successful jump starts a per-player cooldown of 108,000 ticks, or 30 minutes at 60 ticks per second. Pausing the game stops the clock. |
+| `run_lua` | Pass `code` and `confirm`. Disabled by default. Evaluates up to 512 bytes and 100 tokens against snapshots of player, inventory, and research data. |
+
+For `build_entities` and `remove_entities`, Codex positions itself automatically. In classic mode, set `auto_position=true` to allow the mod to teleport the player as part of the approved batch.
+
+### Blueprint format
+
+Use internal prototype names and absolute center coordinates. On each axis, use a half-integer for an odd dimension and an integer for an even dimension. North, east, south, and west correspond to 0, 4, 8, and 12. This example previews two eastbound belts on clear, visible ground with `preview_blueprint`.
 
 ```json
 {
@@ -121,25 +164,33 @@ Usá identificadores internos y centros absolutos de casilla. Para dimensiones i
 }
 ```
 
-Se admite `recipe` en ensambladoras y `belt_type` en cintas subterráneas. Límite de 128 entidades en 256 × 256 casillas y 8192 bytes por paquete, incluyendo cabeceras de la aplicación. Dividí planos grandes. Se exigen recetas estándar desbloqueadas con el mismo nombre que el objeto. Los diseños especiales, los circuitos cableados y la configuración de trenes quedan fuera del formato. El recurso MCP `factorio://blueprints/guide` explica las convenciones al agente.
+Blueprints support `recipe` for assembling machines and `belt_type` for underground belts. Each blueprint can contain up to 128 entities in a 256 × 256 tile area. Each packet can carry up to 8,192 bytes, including application headers. Split larger layouts into batches.
 
-El Lua excepcional admite variables locales separadas con punto y coma, operaciones aritméticas, comparaciones, `ceil`, `floor`, `sqrt` y `abs`. Ejemplo para calcular cuántos pares de placas tenés. Los nombres de ítem suman todas las calidades.
+Each placeable item requires an unlocked standard recipe with the same name as the item. The format excludes special layouts, wired circuits, and train settings. The MCP resource `factorio://blueprints/guide` explains these conventions to the agent.
+
+### Read-only Lua
+
+For exceptional queries, the Lua evaluator supports local variables separated by semicolons, arithmetic, comparisons, `ceil`, `floor`, `sqrt`, and `abs`. Inventory counts combine all qualities for each item name. This expression counts how many pairs of iron plates you have.
 
 ```lua
 local plates = inventory["iron-plate"] or 0; return floor(plates / 2)
 ```
 
-El entorno solo expone esas funciones y datos de `player`, `research` e `inventory`. Rechaza bucles, acceso a `game` y cambios del mundo. Desactivá el ajuste del mod cuando termines.
+The evaluator exposes only those functions and snapshots of `player`, `research`, and `inventory`. It rejects loops, access to `game`, and changes to the world. Disable the mod setting when you're done.
 
-## Otros clientes MCP
+## Other MCP clients
 
-Compilá con `blood build -o ./copilot`. Configurá en el cliente Streamable HTTP la URL `http://127.0.0.1:8765/mcp` y autenticación Bearer con la misma clave del mod. Iniciá `./copilot` con `FACTORIO_TOKEN` en el entorno. Usá una clave aleatoria exclusiva de 24 a 128 caracteres ASCII imprimibles sin espacios. El lanzador guarda la suya en `~/Library/Application Support/factorio-mcp/token` o bajo `$XDG_CONFIG_HOME` si está definido. Los ajustes de Factorio son legibles por otros mods. Usá solo mods de confianza y mantené ambos puertos en loopback.
+Build with `blood build -o ./copilot`. Configure your client for Streamable HTTP at `http://127.0.0.1:8765/mcp` with Bearer authentication. Use the same token as the mod. Set `FACTORIO_TOKEN` in the environment before starting `./copilot`.
 
-Los puertos se cambian con `MCP_PORT` y `FACTORIO_PORT`. El segundo debe coincidir con `--enable-lua-udp 34199` en Steam. Si el usuario pausa el juego o está en una cinemática, el servidor puede agotar su espera de tres segundos. **Una acción pendiente todavía puede ejecutarse al volver al juego.** Inspeccioná el estado antes de reenviarla. Si ves `truncated`, reducí el radio o filtrá por nombre.
+Use a dedicated random token of 24–128 printable ASCII characters without spaces. The launcher stores its token at `~/Library/Application Support/factorio-mcp/token` by default. If you set `$XDG_CONFIG_HOME`, it uses `$XDG_CONFIG_HOME/factorio-mcp/token`. Other installed mods can read Factorio settings. Use only trusted mods and keep both ports on loopback.
 
-## Desarrollo
+Set `MCP_PORT` and `FACTORIO_PORT` to change the ports. The latter must match the UDP port in the Steam launch options, which default to `--enable-lua-udp 34199`.
 
-Leé [AGENTS.md](AGENTS.md) para la arquitectura por verticales. Los tests de Python usan la biblioteca estándar y escenarios temporales con configuración y mods aislados. El test de chat usa además la CLI de Codex 0.177.4 con un proveedor local de respuestas simuladas y una cuenta de prueba sin credenciales. Las pruebas de Lua con dobles se pueden correr por separado con `lua tests/mod.lua` en Lua 5.2.
+If the game is paused or playing a cutscene, the server may reach its three-second timeout. **A pending action can still run when the game resumes.** Inspect the game state before resending a request. If an area result has `truncated` set, reduce the radius or filter by name.
+
+## Development
+
+Read [AGENTS.md](AGENTS.md) for the project's architecture and contribution guidelines. The Python tests use the standard library and temporary scenarios with isolated settings and mods. The chat test also uses Codex CLI 0.177.4 with a local mock response provider and a test account without credentials. You can run the Lua tests separately with `lua tests/mod.lua` under Lua 5.2.
 
 ```sh
 blood check

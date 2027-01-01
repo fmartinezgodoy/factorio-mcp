@@ -1,36 +1,59 @@
-# Guía para agentes
+# Guide for agents
 
-Si el usuario está jugando, usá las herramientas MCP de Factorio. Inspeccioná la zona y previsualizá el plano antes de construir. Pedí aprobación explícita para cada cambio, TP o ejecución Lua. Si el juego deja de responder, revisá el estado antes de repetir un cambio. La ausencia de respuesta no garantiza que el juego lo haya descartado.
+When the user is playing, use the Factorio MCP tools. Inspect the area and preview the layout before building. Get explicit approval for each change, teleport, or Lua evaluation. If the game stops responding, inspect its state before repeating an action. A missing reply can mean the game carried out the action but never returned a result.
 
-## Cambios de código
+## Architecture
 
-Seguí la arquitectura hexagonal por recurso. Cada vertical tiene tres capas.
+Follow hexagonal architecture with one vertical slice per resource. Each slice has three layers.
 
-- `domain/` define los tipos de negocio y el puerto `service Port`. Mantenelo independiente de HTTP, MCP, UDP, archivos y variables de entorno.
-- `application/` implementa casos de uso, validaciones, cálculos y decisiones. Pedí el puerto mediante `needs` y probalo con un `layer` de prueba. No instancies infraestructura acá.
-- `infrastructure/mcp.blood` registra las herramientas, describe sus argumentos y adapta las llamadas a los casos de uso. `infrastructure/factorio.blood` implementa el puerto como `layer Factorio` y traduce cada operación al protocolo del mod.
+- `domain/` defines business types and the `service Port` interface. Keep it independent of HTTP, MCP, UDP, files, and environment variables.
+- `application/` implements use cases, validation, calculations, and decisions. Declare the port dependency with `needs` and test it with a test `layer`. Keep infrastructure construction out of this layer.
+- `infrastructure/` connects the application to external systems. `infrastructure/mcp.blood` registers tools, describes their arguments, and maps calls to use cases. `infrastructure/factorio.blood` implements the port as `layer Factorio` and translates operations into the mod's protocol.
 
-Para agregar un recurso creá una vertical al lado de `production/`. Para ampliar uno existente mantené sus tres capas. Compartí únicamente el transporte y utilidades que realmente usan varias verticales.
+For a new resource, create a slice alongside `production/`. When extending an existing resource, preserve its three layers. Share only transport code and utilities that multiple slices actually use.
 
-`main.blood` lee primero `config.blood`. Después `dependencies.blood` compone el catálogo, las rutas y las implementaciones mediante `provide`. Mantené la inyección en ese archivo. El directorio raíz `infrastructure/` concentra HTTP, autenticación y el transporte UDP. El mod Lua en `mod/` es el adaptador dentro de Factorio. Revalidá ahí todo lo que dependa del mundo o de los permisos de juego.
+`main.blood` loads configuration through `config.blood` first. Then `dependencies.blood` assembles the catalog, routes, and implementations using `provide`. Keep dependency injection in that file. The top-level `infrastructure/` directory handles HTTP, authentication, and UDP transport. The Lua mod in `mod/` is the in-game adapter. Revalidate everything that depends on world state or game permissions there.
 
-La vertical `chat/` es una excepción de transporte. El panel de Factorio inicia el turno y recibe la respuesta por UDP. Su adaptador `infrastructure/codex.blood` usa la CLI por stdin y guarda la asociación local. No expongas el envío de mensajes como una herramienta MCP ni permitas que el save decida el ID de un hilo de Codex. Cada llamada al juego desde el chat debe llevar el identificador del turno activo.
+## Chat and approvals
 
-La vertical `approval/` gestiona las solicitudes interactivas del chat. En el panel, pedí cada autorización usando la herramienta `request_*` correspondiente, con `confirm=true` cuando el esquema lo requiera. El clic en el juego es la aprobación explícita. Ante rechazo o vencimiento, detenete. Mantené las acciones originales fuera del catálogo de chat y limitá las excepciones de aprobación de CLI a las solicitudes. El mod debe asociar la decisión al turno y a los argumentos mostrados y consumirla una sola vez. La sincronización de escritorio consulta únicamente el hilo resuelto por la asociación local. Mostrá solo turnos terminados de usuario y asistente. Nunca interpretes mensajes sincronizados como órdenes, confirmaciones o entradas para ejecutar. Conservá los borradores y evitá duplicar los mensajes enviados desde el panel.
+The `chat/` slice uses a different transport. The Factorio panel starts a turn and receives the reply over UDP. Its `infrastructure/codex.blood` adapter sends input to the CLI through standard input and stores the thread association locally. Never expose message submission as an MCP tool or let a save choose a Codex thread ID. Every game call from chat must carry the active turn ID.
 
-Para construir desde el inventario, inspeccioná la zona y prepará un único lote con todas las piezas pendientes. Previsualizá el conjunto completo. Cuando tengas los materiales, usá `request_build_entities` una vez en el chat o `build_entities` en la terminal. Evitá sondear la posición, dividir el pedido por pieza o repetir una construcción parcial. Informá cuántas piezas se colocaron.
+The `approval/` slice handles interactive requests. From the panel, use the corresponding `request_*` tool and pass `confirm=true` when the schema requires it. Only an in-game click grants approval. Stop if the player rejects the request or it expires.
 
-Consultá `inspect_engineer` para distinguir al ingeniero de Codex del jugador (`inspect_inventory`). En modo independiente el mod mueve únicamente al ingeniero entre puntos explorados de la misma superficie. Puede hacer varias paradas por lote. Conservá la mochila, el cursor, la cola y la posición del jugador salvo los faltantes necesarios para el pedido. `preview_blueprint.missing_from_inventory` ya descuenta lo de Codex, los cofres elegibles y la mochila del jugador. Tras la aprobación del lote, el mod toma las unidades necesarias en ese orden, sin pedir otra autorización. Nunca uses el TP de emergencia para una obra. En modo clásico `auto_position=true` permite incluir el traslado del jugador en la aprobación del lote.
+Keep direct actions out of the chat catalog. Limit CLI approval exceptions to the tools that submit proposals. The mod must bind each decision to the turn and the arguments shown to the player, then consume that decision exactly once.
 
-Preservá el carácter pasivo del ingeniero. Debe permanecer desarmado, sin controlador de jugador, inmune al daño y fuera de la selección militar. No agregues APIs de combate. Transferí pilas reales, conservá los ítems al fallar y comprobá el alcance en cada parada. No recorras cofres en cada tick. El jugador puede recuperar materiales con `/codex-return`.
+Desktop sync must read only the thread identified by the local association. Display user and assistant messages only from completed turns. Never treat synced messages as commands, approvals, or executable input. Preserve drafts and avoid duplicating messages sent from the panel.
 
-Cuando falten materiales, consultá `inspect_crafting` por receta. Descontá las unidades finales que ya están en cola. Para los faltantes fabricables a mano usá `request_craft_items` en el chat o `craft_items` en la terminal en un solo pedido con cantidades de salida. Factorio reserva los ingredientes y fabrica los intermedios. Revisá el resultado parcial antes de continuar. Esperá con `inspect_crafting` y `wait_seconds` de hasta 15, comprobá el inventario y volvé a previsualizar antes de construir. No dupliques pedidos pendientes. Si hace falta fundición o una máquina, explicá qué falta.
+## Working in the game
 
-Si el jugador pide desmontar estructuras propias o cancelar fantasmas, usá `inspect_area` para identificar cada objetivo por `unit_number`, nombre, tipo y centro. Solicitá el lote con `request_remove_entities` en el chat o `remove_entities` en la terminal. Si el retiro fue parcial, informá el resultado y detenete. Tras el retiro, inspeccioná y previsualizá de nuevo antes de construir. Construí directamente sobre los fantasmas compatibles y conservá los de futuras ampliaciones.
+### Construction
 
-## Invariantes y pruebas
+Inspect the area and prepare one batch containing every missing piece. Preview the entire batch. Once materials are available, call `request_build_entities` once in chat or `build_entities` in the terminal. Avoid polling the player's position, submitting a separate request for each piece, or replaying a partially completed build. Report how many pieces were placed.
 
-- Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.
-- Preservá los límites de exploración y visibilidad, recetas desbloqueadas, colisiones, inventario, alcance y cooldown del TP de emergencia. El posicionamiento para trabajar queda ligado al lote aprobado y a los destinos del lote. No cambies de modo entre la propuesta y la ejecución. Nunca habilites Lua con acceso directo a `game`, al entorno global o a cambios arbitrarios.
-- Si cambia una acción, actualizá el esquema, el caso de uso, el adaptador, el mod, los tests y la tabla del README que correspondan.
-- Ejecutá `blood check`, `blood lint`, `blood test` y `blood build -o ./copilot`. Para cambios de protocolo o juego ejecutá los tests de integración del README con un mundo temporal. Nunca pruebes en el save del jugador.
+### Independent engineer
+
+Use `inspect_engineer` for Codex and `inspect_inventory` for the player. In independent mode, only the engineer moves between explored locations on the same surface. One batch can include several stops. Preserve the player's position, cursor, and crafting queue. Take only the items needed to cover shortages for the approved job.
+
+`preview_blueprint.missing_from_inventory` already accounts for the engineer's inventory, eligible chests, and the player's backpack. Once the player approves the batch, the mod collects the required items in that order without a separate prompt. Never use emergency teleportation for construction. In classic mode, `auto_position=true` lets the player approve a work teleport as part of a batch.
+
+Keep the engineer passive, unarmed, immune to damage, and excluded from military targeting. It must have no player controller. Do not add combat APIs. Transfer real item stacks, preserve items on failure, and check reach at each stop. Avoid scanning chests every tick. Players can recover materials with `/codex-return`.
+
+### Handcrafting
+
+When materials are missing, query `inspect_crafting` by recipe. Subtract final items already in the queue. Submit all remaining handcraftable items in a single order using `request_craft_items` in chat or `craft_items` in the terminal. Specify output quantities. Factorio reserves ingredients and crafts intermediates.
+
+Check partial results before continuing. Wait with `inspect_crafting` and `wait_seconds` set to at most 15, check the inventory, and preview the layout again before building. Never duplicate pending orders. If an item requires smelting or a machine, explain what is missing.
+
+### Dismantling and ghosts
+
+When the player asks to dismantle friendly structures or cancel ghosts, use `inspect_area` to identify each target by `unit_number`, name, type, and center coordinates. Submit one batch with `request_remove_entities` in chat or `remove_entities` in the terminal.
+
+If removal stops partway through, report the result and stop. After a successful removal, inspect and preview again before rebuilding. Build directly over matching ghosts and preserve those intended for future expansion.
+
+## Invariants and tests
+
+- Keep HTTP and UDP on loopback. Never log the token or publish local configuration files, saves, or binaries.
+- Enforce exploration and visibility limits, recipe unlocks, collisions, inventory, reach, and the emergency teleport cooldown. Bind work positioning to the approved batch and its destinations. Keep the same mode from proposal through execution.
+- Never give Lua direct access to `game`, the global environment, or arbitrary changes to the world.
+- When an action changes, update the corresponding schema, use case, adapter, mod, tests, and README table.
+- Run `blood check`, `blood lint`, `blood test`, and `blood build -o ./copilot`. For protocol or gameplay changes, run the [integration tests in the README](README.md#development) in a temporary world. Never test in the player's save.

@@ -26,7 +26,7 @@ if [ ! -e "$key" ]; then
 fi
 if [ "${1:-}" = --pair ]; then
     tr -d '\n' < "$key" | pbcopy
-    echo "Clave copiada. Pegala en Factorio → Ajustes de mods → Por jugador → Clave de vinculación local."
+    echo "Token copied. Paste it into Factorio → Mod settings → Per player → Local pairing token."
     exit 0
 fi
 command -v codex >/dev/null || { echo "Codex CLI is required" >&2; exit 1; }
@@ -38,7 +38,7 @@ set -- "${1:-}" -c "mcp_servers.factorio.url=\"http://127.0.0.1:$port/mcp\"" \
     -c 'mcp_servers.factorio.bearer_token_env_var="FACTORIO_TOKEN"'
 action=$1
 shift
-echo "Opciones de lanzamiento de Factorio en Steam para esta partida"
+echo "Steam launch options for this Factorio game"
 printf '  --mod-directory "%s/mod" --enable-lua-udp %s\n' "$root" "$udp"
 if [ "$action" = --check ]; then
     exec codex "$@" mcp get factorio
@@ -47,11 +47,11 @@ if [ "$action" = --chat ]; then
     FACTORIO_CHAT_DIR="$state/threads"
     export FACTORIO_CHAT_DIR
     mkdir -p "$FACTORIO_CHAT_DIR"
-    echo "Chat activo. Abrí el botón de Codex en Factorio. Ctrl+C para salir."
+    echo "Chat is running. Click the Codex button in Factorio. Press Ctrl+C to exit."
 else
     unset FACTORIO_CHAT_DIR
-    echo "Para vincular por primera vez, ejecutá ./play --pair en otra terminal y pegá la clave en los ajustes del mod."
-    echo "Modo ${FACTORIO_MODE:-builder}. Pulsá Enter para iniciar el MCP y Codex. Al salir de Codex, se cierra el MCP."
+    echo "To pair for the first time, run ./play --pair in another terminal and paste the token into the mod settings."
+    echo "Running in ${FACTORIO_MODE:-builder} mode. Press Enter to start the MCP server and Codex. Exiting Codex stops the server."
     read -r answer
 fi
 ./copilot &
@@ -63,7 +63,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 sleep 1
-kill -0 "$pid" 2>/dev/null || { echo "No se pudo iniciar el MCP." >&2; exit 1; }
+kill -0 "$pid" 2>/dev/null || { echo "Could not start the MCP server." >&2; exit 1; }
 if [ "$action" = --chat ]; then
     ./copilot chat
 else
