@@ -23,7 +23,7 @@ end
 
 local function refresh(player)
   local frame = player.gui.screen.copilot_panel
-  if not frame then return end
+  if not frame or not frame.visible then return end
   local current = status(player)
   local ready = current == "ready"
   frame.status.caption = {"copilot-chat." .. current}
@@ -59,7 +59,7 @@ end
 
 local function close(player)
   local frame = player.gui.screen.copilot_panel
-  if not frame then return end
+  if not frame or not frame.visible then return end
   state().location = frame.location
   draft = frame.entry.prompt.text
   frame.destroy()
@@ -102,9 +102,7 @@ script.on_event(defines.events.on_player_display_scale_changed, reposition)
 script.on_event(defines.events.on_player_display_resolution_changed, reposition)
 script.on_event(defines.events.on_player_display_density_scale_changed, reposition)
 
-function M.toggle(player)
-  if game.is_multiplayer() then return end
-  if player.gui.screen.copilot_panel then close(player) return end
+local function create_panel(player)
   local frame = player.gui.screen.add{type = "frame", name = "copilot_panel", direction = "vertical"}
   frame.style.width = 398
   local scale = player.display_scale
@@ -133,19 +131,39 @@ function M.toggle(player)
   local entry = frame.add{type = "flow", name = "entry", direction = "horizontal"}
   local input = entry.add{type = "textfield", name = "prompt", tooltip = {"copilot-chat.tooltip"}}
   input.style.horizontally_stretchable = true
-  input.lose_focus_on_confirm = false
+  input.lose_focus_on_confirm = true
   input.text = draft or ""
   entry.add{type = "button", name = "send", caption = {"copilot-chat.send"}, style = "confirm_button"}
+  return frame
+end
+
+function M.toggle(player, from_key)
+  if game.is_multiplayer() then return end
+  local frame = player.gui.screen.copilot_panel
+  if frame and frame.visible then
+    -- Release keyboard and game controls without destroying the draft or scroll position.
+    state().location = frame.location
+    frame.entry.prompt.enabled = false
+    frame.visible = false
+    if player.opened == frame then player.opened = nil end
+    return
+  end
+
+  local redraw = not frame or state().unread
+  frame = frame or create_panel(player)
+  frame.visible = true
+  frame.bring_to_front()
+  if redraw then render(player) else refresh(player) end
   button(player).number = nil
   state().unread = false
-  render(player)
   player.opened = frame
-  if input.enabled then input.focus() end
+  -- A focused text field can consume keyboard shortcuts. Keep keyboard toggles reversible.
+  if not from_key and frame.entry.prompt.enabled then frame.entry.prompt.focus() end
 end
 
 function M.submit(player)
   local frame = player.gui.screen.copilot_panel
-  if not frame or game.is_multiplayer() or status(player) ~= "ready" then return end
+  if not frame or not frame.visible or game.is_multiplayer() or status(player) ~= "ready" then return end
   local field = frame.entry.prompt
   if #field.text > 1600 then frame.status.caption = {"copilot-chat.long"} return end
   local text = field.text:match("^%s*(.-)%s*$")
@@ -177,7 +195,8 @@ local function finish(player, role, text)
   pending = nil
   state().waiting = false
   push(role, text)
-  if player.gui.screen.copilot_panel then
+  local frame = player.gui.screen.copilot_panel
+  if frame and frame.visible then
     render(player)
   else
     state().unread = true
@@ -211,7 +230,7 @@ end
 
 script.on_event("copilot-toggle-chat", function(event)
   local player = game.get_player(event.player_index)
-  if player then M.toggle(player) end
+  if player then M.toggle(player, true) end
 end)
 
 script.on_event(defines.events.on_gui_click, interact)
@@ -231,7 +250,8 @@ script.on_nth_tick(30, function()
   if not player.gui.screen.copilot_toggle then button(player) end
   if state().waiting and (not pending or game.tick - pending.tick > (pending.id and 36000 or 600)) then
     finish(player, "error", {"copilot-chat.interrupted"})
-  elseif player.gui.screen.copilot_panel and previous_status ~= status(player) then
+  elseif player.gui.screen.copilot_panel and player.gui.screen.copilot_panel.visible
+      and previous_status ~= status(player) then
     refresh(player)
   end
 end)
