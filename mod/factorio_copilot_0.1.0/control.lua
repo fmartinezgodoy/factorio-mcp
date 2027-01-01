@@ -1,4 +1,5 @@
 local chat = require("chat")
+local engineer = require("engineer")
 local removal = require("removal")
 local crafting = require("crafting")
 local inspection = require("inspection")
@@ -108,3 +109,17 @@ script.on_nth_tick(6, function()
     log("Factorio MCP socket unavailable. Restart with --enable-lua-udp PORT.")
   end
 end)
+
+-- Player-only recovery of dismantled pieces, surplus crafts and unused supplies.
+if commands then
+  commands.add_command("codex-return", {"copilot-chat.return_help"}, function(event)
+    if game.is_multiplayer() or not event.player_index then return end
+    local player = game.get_player(event.player_index)
+    if not player or not player.character then return end
+    local bot = engineer.current(player)
+    if not bot then player.print({"copilot-chat.no_engineer"}) return end
+    local ok, moved = pcall(engineer.unload,player,bot)
+    if ok then player.print({"copilot-chat.returned", moved, bot.get_main_inventory().get_item_count()})
+    else player.print(tostring(moved)) end
+  end)
+end

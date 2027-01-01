@@ -39,7 +39,7 @@ end)
 """
 
 
-def launch(binary, directory, token, port, marker, extra_control=""):
+def launch(binary, directory, token, port, marker, extra_control="", *, independent=True):
     # macOS app bundle: Contents/MacOS, Linux install: bin/x64.
     data = next(parent / "data" for parent in binary.parents
                 if (parent / "data" / "base" / "info.json").exists())
@@ -55,6 +55,10 @@ def launch(binary, directory, token, port, marker, extra_control=""):
     settings.write_text(settings.read_text()
                         .replace('default_value = ""', f'default_value = "{token}"')
                         .replace('default_value = false', 'default_value = true'))
+    if not independent:
+        settings.write_text(settings.read_text().replace(
+            'name = "copilot-independent",\n  setting_type = "runtime-per-user",\n  default_value = true',
+            'name = "copilot-independent",\n  setting_type = "runtime-per-user",\n  default_value = false'))
     scenario = directory / "scenarios" / "copilot-test"
     scenario.mkdir(parents=True)
     (scenario / "control.lua").write_text(SCENARIO)
@@ -222,7 +226,7 @@ def main():
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
             probe.bind(("127.0.0.1", 0))
             address = probe.getsockname()
-        process = launch(binary, directory, token, address[1], marker)
+        process = launch(binary, directory, token, address[1], marker, independent=False)
         try:
             deadline = time.monotonic() + 45
             while not (directory / "script-output" / "ready").exists():

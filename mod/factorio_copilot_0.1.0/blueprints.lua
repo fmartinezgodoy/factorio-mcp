@@ -1,4 +1,5 @@
--- Use the native blueprint and cursor APIs. Never create, revive or remove a world entity.
+local engineer = require("engineer")
+local supplies = require("supplies")
 local work = require("work_position")
 local M = {}
 
@@ -55,7 +56,7 @@ local function claim_footprint(player, plan, e, proto)
     "Blueprint exceeds 256 by 256 tiles")
   for cx = math.floor(x / 32), math.floor((x + w - 1) / 32) do
     for cy = math.floor(y / 32), math.floor((y + h - 1) / 32) do
-      check(player.force.is_chunk_visible(player.surface, {cx, cy}), "Footprint outside visible area")
+      check(engineer.known(player, {x=cx*32,y=cy*32}), "Footprint outside visible or explored area")
     end
   end
   for tx = x, x + w - 1 do
@@ -70,15 +71,17 @@ local function claim_footprint(player, plan, e, proto)
   local area = {{x + 0.01, y + 0.01}, {x + w - 0.01, y + h - 0.01}}
   local under_player = false
   for _, other in pairs(player.surface.find_entities_filtered{area=area}) do
-    if other.type == "entity-ghost" then
+    if other.name == engineer.name then
+      -- Non-colliding worker. The human character remains an obstacle.
+    elseif other.type == "entity-ghost" then
       check(other.force == player.force and other.ghost_name == e.name
         and other.position.x == e.position.x and other.position.y == e.position.y
         and other.direction == e.direction and other.quality.name == "normal"
         and not plan.existing[e.entity_number] and not e.recipe and not e.type,
         "Blocked by incompatible ghost at index " .. e.entity_number .. ". Inspect before removing.")
-      plan.existing[e.entity_number] = true
+      plan.existing[e.entity_number] = other
       plan.matched = plan.matched + 1
-    elseif plan.allow_move and other == player.character then
+    elseif plan.allow_move and other == player.character and not engineer.enabled(player) then
       under_player, plan.player_blocking = true, true
     elseif other.force == player.force then
       error("Blocked position at index " .. e.entity_number .. " (" .. other.name .. ")", 0)
@@ -151,6 +154,36 @@ local function build(player, args)
   return {built = placed.name, position = placed.position, direction = placed.direction, consumed = item}
 end
 
+-- LuaEntity has no build_from_cursor. Reserve a real stack and commit it
+-- only once the validated building exists. Keep metadata on a refused build.
+local function build_as_engineer(player, bot, row, route, index, step)
+  local next_step = work.visit(player, bot, route, index, step)
+  local plan = validate(player,{row})
+  local e, item = plan.entities[1], next(plan.items)
+  check((bot.position.x-row.x)^2 + (bot.position.y-row.y)^2 <= bot.build_distance^2
+    and bot.can_place_entity{name=e.name,position=e.position,direction=e.direction}, "Codex cannot place this building")
+  local inv = bot.get_main_inventory()
+  local source = inv.find_item_stack{name=item,quality="normal"}
+  local cursor = bot.cursor_stack
+  check(source and not cursor.valid_for_read and cursor.transfer_stack(source,1), "Codex cannot reserve " .. item)
+  local health = cursor.health
+  local ok, placed = pcall(function()
+    if plan.existing[1] then
+      local _, revived = plan.existing[1].revive{raise_revive=true,overflow=inv}
+      return revived
+    end
+    return bot.surface.create_entity{name=e.name, position=e.position, direction=e.direction, force=bot.force,
+      quality="normal", raise_built=true, create_build_effect_smoke=true}
+  end)
+  if not ok or not placed or not placed.valid then
+    inv.transfer_from_stack(cursor)
+    error("Codex placement failed. Inspect the site and inventory.",0)
+  end
+  cursor.clear()
+  if health < 1 and placed.health then placed.health = math.min(placed.health, placed.max_health*health) end
+  return {consumed=item, next_step=next_step}
+end
+
 local function reach(player, rows)
   local outside, first = 0, nil
   for i, row in ipairs(rows) do
@@ -167,11 +200,20 @@ function M.preflight(player, args, after_move)
   check(player.controller_type == defines.controllers.character and player.character and
     not player.cheat_mode, "Requires normal character control")
   check(args.confirm == true, "Explicit confirmation required")
-  check(player.is_cursor_empty(), "Clear your cursor before building")
+  local independent = engineer.enabled(player)
+  check(independent or player.is_cursor_empty(), "Clear your cursor before building")
   local allow_move = args.auto_position == true and not after_move
   local plan = validate(player, args.entities, allow_move)
   for _, row in ipairs(args.entities) do
     check(row.recipe == nil and row.belt_type == nil, "Use a blueprint for recipe or belt_type")
+  end
+  if independent then
+    local stock = supplies.stock(player)
+    local name, qty = next(supplies.missing(stock,plan.items))
+    if name then error("Missing normal-quality " .. name .. ": " .. qty, 0) end
+    local pos = work.route(player,args.entities,prototypes.entity[engineer.name].build_distance,plan.tiles)
+    check(pos, "Codex cannot reach part of this site. Inspect the layout.")
+    return pos, stock, plan.items
   end
   local outside, first = reach(player, args.entities)
   if first and not allow_move then
@@ -191,18 +233,28 @@ function M.preflight(player, args, after_move)
 end
 
 local function build_entities(player, args, review)
-  local pos = M.preflight(player, args)
-  work.move(player, pos, review)
-  if pos then M.preflight(player, args, true) end
+  local pos, stock, items = M.preflight(player,args)
   local result = {work_position=pos, placed=0, count=#args.entities, complete=false, consumed={}}
+  local bot, step = nil, 1
+  if stock then
+    work.check(pos,review)
+    bot = engineer.get(player)
+    result.supplies = supplies.collect(player,bot,stock,items)
+    result.work_position = {x=pos.x,y=pos.y}
+    result.stops = pos.stops and #pos.stops or 1
+  else
+    work.move(player, pos, review)
+    if pos then M.preflight(player, args, true) end
+  end
   for i, row in ipairs(args.entities) do
-    -- Preserve native cursor checks for each placement. Never undo a partial
-    -- native build by destroying entities or minting replacement items.
-    local ok, value = pcall(build, player, row)
+    local ok, value
+    if bot then ok, value = pcall(build_as_engineer,player,bot,row,pos,i,step)
+    else ok, value = pcall(build,player,row) end
     if not ok then
       result.failed_index, result.error = i, tostring(value)
       return result
     end
+    step = value.next_step or step
     result.placed = i
     result.consumed[value.consumed] = (result.consumed[value.consumed] or 0) + 1
   end
@@ -246,7 +298,7 @@ local function blueprint(action, player, plan, stack)
   else
     local ghosts = stack.build_blueprint{
       surface = player.surface, force = player.force, by_player = player,
-      position = origin, build_mode = defines.build_mode.normal, skip_fog_of_war = true
+      position = origin, build_mode = defines.build_mode.normal, skip_fog_of_war = not engineer.enabled(player)
     }
     result.placed = #ghosts
     result.complete = #ghosts == #stored
@@ -260,7 +312,13 @@ function M.handle(action, player, args, review)
   if action == "place_ghosts" or action == "build_entity" then
     check(args.confirm == true, "Explicit confirmation required")
   end
-  if action == "build_entity" then return build(player, args) end
+  if action == "build_entity" then
+    if not engineer.enabled(player) then return build(player,args) end
+    local result = build_entities(player,{entities={args},confirm=args.confirm},review)
+    check(result.complete,result.error)
+    return {built=args.name,position={x=args.x,y=args.y},direction=args.direction or 0,
+      consumed=next(result.consumed),supplies=result.supplies,work_position=result.work_position}
+  end
   if action == "build_entities" then return build_entities(player, args, review) end
   check(action == "preview_blueprint" or action == "deliver_blueprint" or action == "place_ghosts",
     "Unknown blueprint action")
@@ -286,7 +344,17 @@ function M.handle(action, player, args, review)
   if not ok then error(result, 0) end
   result.existing_ghosts = plan.matched
   result.count = #args.entities
-  if action == "preview_blueprint" then
+  if action == "preview_blueprint" and engineer.enabled(player) then
+    local stock = supplies.stock(player)
+    result.missing_from_inventory = supplies.missing(stock,plan.items)
+    result.worker = "codex"
+    result.build_distance = prototypes.entity[engineer.name].build_distance
+    local route = work.route(player,args.entities,result.build_distance,plan.tiles)
+    result.work_position = route and {x=route.x,y=route.y}
+    result.stops = route and (route.stops and #route.stops or 1) or 0
+    result.can_auto_position = route ~= nil
+    result.out_of_reach = result.can_auto_position and 0 or #args.entities
+  elseif action == "preview_blueprint" then
     result.out_of_reach, result.first_out_of_reach = reach(player, args.entities)
     result.build_distance = player.build_distance
     result.player_blocking = plan.player_blocking or false

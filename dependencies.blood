@@ -41,6 +41,7 @@ pub fn dispatch(name: str, raw: str) -> str
         "inspect_machine" => copilot.factory.infrastructure.inspect_machine(raw)?,
         "inspect_crafting" => copilot.crafting.infrastructure.inspect(raw)?,
         "craft_items" => copilot.crafting.infrastructure.enqueue(raw)?,
+        "inspect_engineer" => copilot.inventory.infrastructure.inspect_engineer(raw)?,
         "inspect_inventory" => copilot.inventory.infrastructure.inspect_inventory(raw)?,
         "plan_production" => copilot.production.infrastructure.plan_production(raw)?,
         "production" => copilot.production.infrastructure.production(raw)?,
@@ -61,9 +62,9 @@ pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, s
     fails { mcp.Error, mcp.http.Error, std.sys.IoError, http.RouteConflict }
 {
     let session = mcp.Session.Config.new("factorio-mcp", "0.1.0")
-    session.instructions = .Some("Use visible areas only. Preview before building. Use inspect_crafting and craft_items for shortages and auto_position for work outside reach. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
+    session.instructions = .Some("Check inspect_engineer. Codex works in explored areas and automatically supplies approved jobs from its inventory, friendly storage and finally the player. Preview before building. Use inspect_crafting and craft_items for shortages and auto_position for work outside reach. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
     if !config.chat_dir.is_empty() {
-        session.instructions = .Some("Inspect and preview first. Use inspect_crafting and request_craft_items for shortages. Use auto_position for work outside reach. Use request_build_entities once for ALL missing physical pieces. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
+        session.instructions = .Some("Use inspect_engineer and preview first. Independent Codex moves itself and supplies approved jobs automatically. Never move the player for work. Use inspect_crafting and request_craft_items for shortages. Use auto_position for work outside reach. Use request_build_entities once for ALL missing physical pieces. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
     }
     let server = mcp.http.Server.new(mcp.http.Server.Config {
         session, max_message_bytes: 32768, max_sessions: 8, max_streams: 12,

@@ -20,7 +20,9 @@ La vertical `approval/` gestiona las solicitudes interactivas del chat. En el pa
 
 Para construir desde el inventario, inspeccioná la zona y prepará un único lote con todas las piezas pendientes. Previsualizá el conjunto completo. Cuando tengas los materiales, usá `request_build_entities` una vez en el chat o `build_entities` en la terminal. Evitá sondear la posición, dividir el pedido por pieza o repetir una construcción parcial. Informá cuántas piezas se colocaron.
 
-En lotes de construcción y retiro usá `auto_position=true` salvo que el jugador pida quedarse quieto. El mod propone un TP dentro de la aprobación del lote solo si hace falta. Si no hay una posición común, proponé etapas por zona. Reservá el TP de emergencia para pedidos explícitos de emergencia.
+Consultá `inspect_engineer` para distinguir al ingeniero de Codex del jugador (`inspect_inventory`). En modo independiente el mod mueve únicamente al ingeniero entre puntos explorados de la misma superficie. Puede hacer varias paradas por lote. Conservá la mochila, el cursor, la cola y la posición del jugador salvo los faltantes necesarios para el pedido. `preview_blueprint.missing_from_inventory` ya descuenta lo de Codex, los cofres elegibles y la mochila del jugador. Tras la aprobación del lote, el mod toma las unidades necesarias en ese orden, sin pedir otra autorización. Nunca uses el TP de emergencia para una obra. En modo clásico `auto_position=true` permite incluir el traslado del jugador en la aprobación del lote.
+
+Preservá el carácter pasivo del ingeniero. Debe permanecer desarmado, sin controlador de jugador, inmune al daño y fuera de la selección militar. No agregues APIs de combate. Transferí pilas reales, conservá los ítems al fallar y comprobá el alcance en cada parada. No recorras cofres en cada tick. El jugador puede recuperar materiales con `/codex-return`.
 
 Cuando falten materiales, consultá `inspect_crafting` por receta. Descontá las unidades finales que ya están en cola. Para los faltantes fabricables a mano usá `request_craft_items` en el chat o `craft_items` en la terminal en un solo pedido con cantidades de salida. Factorio reserva los ingredientes y fabrica los intermedios. Revisá el resultado parcial antes de continuar. Esperá con `inspect_crafting` y `wait_seconds` de hasta 15, comprobá el inventario y volvé a previsualizar antes de construir. No dupliques pedidos pendientes. Si hace falta fundición o una máquina, explicá qué falta.
 
@@ -29,6 +31,6 @@ Si el jugador pide desmontar estructuras propias o cancelar fantasmas, usá `ins
 ## Invariantes y pruebas
 
 - Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.
-- Preservá visibilidad, recetas desbloqueadas, colisiones, inventario, alcance y cooldown del TP de emergencia. El posicionamiento para trabajar queda ligado al lote aprobado y al destino mostrado. Nunca habilites Lua con acceso directo a `game`, al entorno global o a cambios arbitrarios.
+- Preservá los límites de exploración y visibilidad, recetas desbloqueadas, colisiones, inventario, alcance y cooldown del TP de emergencia. El posicionamiento para trabajar queda ligado al lote aprobado y a los destinos del lote. No cambies de modo entre la propuesta y la ejecución. Nunca habilites Lua con acceso directo a `game`, al entorno global o a cambios arbitrarios.
 - Si cambia una acción, actualizá el esquema, el caso de uso, el adaptador, el mod, los tests y la tabla del README que correspondan.
 - Ejecutá `blood check`, `blood lint`, `blood test` y `blood build -o ./copilot`. Para cambios de protocolo o juego ejecutá los tests de integración del README con un mundo temporal. Nunca pruebes en el save del jugador.

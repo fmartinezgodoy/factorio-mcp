@@ -53,14 +53,16 @@ script.on_nth_tick(17, function()
   elseif decisions <= 3 then
     assert(frame.transcript.children[1].caption[1] == "copilot-chat.build_entities")
     assert(player.position.x == -10 and player.get_item_count("iron-plate") == 0)
-    assert(#frame.transcript.children == 32)
-    assert(frame.transcript.children[3].caption[1] == "copilot-chat.work_jump")
-    assert(frame.transcript.children[4].caption == "1 × stone-furnace  ·  27 × transport-belt")
+    assert(#frame.transcript.children == 33)
+    assert(frame.transcript.children[3].caption[1] == "copilot-chat.codex_jump")
+    assert(frame.transcript.children[5].caption == "1 × stone-furnace  ·  27 × transport-belt")
     assert(player.get_item_count("stone-furnace") == 1)
-    assert(player.get_item_count("transport-belt") == 27)
+    assert(player.get_item_count("transport-belt") == 23)
+    assert(engineer.current(player).get_item_count("transport-belt") == 4)
+    assert(player.crafting_queue_size == 0)
     assert(player.surface.count_entities_filtered{name="transport-belt"} == 0)
   else
-    assert(player.position.x ~= -10 and player_actions.remaining(player) == 0)
+    assert(player.position.x == -10 and player_actions.remaining(player) == 0)
     assert(player.get_item_count("transport-belt") == 0)
     assert(player.surface.count_entities_filtered{name="transport-belt"} == 27)
     assert(player.get_item_count("stone-furnace") == 0)
@@ -187,7 +189,7 @@ def test(root, server):
     token = secrets.token_hex(24)
     for name in ["ui", "world", "home", "factorio-mcp"]:
         (root / name).mkdir()
-    ui = launch(binary, root / "ui", token, udp, "done", (ROOT / "tests/ui.lua").read_text())
+    ui = launch(binary, root / "ui", token, udp, "done", (ROOT / "tests/ui.lua").read_text(), independent=False)
     try:
         assert ui.wait(timeout=40) == 0, (root / "ui/test.log").read_text()[-1200:]
     finally:
@@ -250,4 +252,4 @@ if __name__ == "__main__":
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         test(Path(d), srv)
         srv.shutdown()
-    print("In-game widgets, hand crafting, rejected batch, work teleport, 28 real placements, ghosts and shared desktop turn passed")
+    print("In-game widgets, hand crafting, rejected batch, independent engineer teleport, 28 real placements, ghosts and shared desktop turn passed")

@@ -15,3 +15,11 @@ data:extend({
     order = "b"
   }
 })
+
+data:extend{{
+  type = "bool-setting",
+  name = "copilot-independent",
+  setting_type = "runtime-per-user",
+  default_value = true,
+  order = "c"
+}}

@@ -4,7 +4,7 @@ Un copiloto para partidas individuales de Factorio 2.1. El servidor nativo en [B
 
 > «Revisá mis hornos. Quiero 15 placas de hierro por segundo. Calculá cuántos necesito, buscá espacio visible y mostrame el costo antes de colocar nada».
 
-Con la receta base y hornos de piedra, `plan_production` calcula 48 hornos y 15 minerales por segundo. El asistente propone la distribución. El juego valida cada ubicación y devuelve los materiales faltantes. Podés recibir el plano en el cursor, dejar fantasmas para los robots o construir el conjunto con tu inventario y una sola aprobación.
+Con la receta base y hornos de piedra, `plan_production` calcula 48 hornos y 15 minerales por segundo. El asistente propone la distribución. El juego valida cada ubicación y devuelve los materiales faltantes. Podés recibir el plano en el cursor, dejar fantasmas para los robots o pedirle al ingeniero de Codex que construya el conjunto con los materiales disponibles y una sola aprobación de obra.
 
 ## Jugar en macOS con Steam y Codex CLI
 
@@ -17,6 +17,24 @@ Probado con Factorio 2.1.28, Blood 0.0.30, Apple Silicon y Codex CLI. Instalar B
 5. Ejecutá `./play --chat` y dejá la terminal abierta. Pulsá **⌘I** en Mac (**Ctrl+I** en Windows y Linux) o hacé clic en la nube de Codex debajo del minimapa, cerca del borde derecho. Hacé clic en el campo de texto, escribí «¿Qué tengo en el inventario y qué estoy investigando?» y pulsá Enter. Para detener el puente usá Ctrl+C en la terminal.
 
 Las veces siguientes alcanza con abrir la partida y ejecutar `./play --chat`. Para usar la interfaz de terminal seguí usando `./play` sin argumentos. Elegí una de las dos por vez. Después de actualizar el código, recompilá con `blood build -o ./copilot` y reiniciá el juego. Para volver a tu configuración habitual, quitá de Steam las dos opciones que agregaste antes de abrir otra partida. El directorio de partidas guardadas se comparte.
+
+## Ingeniero de Codex
+
+Funciona por defecto en partidas individuales. Podés seguir jugando mientras Codex fabrica, construye o desmonta en otra parte de la superficie. Probá con «Ampliá la mina del norte, usá las cintas de los cofres y fabricá a mano las que falten».
+
+El ingeniero aparece al ejecutar su primer pedido físico. Es azul, lleva el nombre Codex y conserva su mochila y su cola en la partida. Cada superficie tiene su propio ingeniero para mantener separados los recursos. Comparte tu equipo y sus investigaciones. Está desarmado, fuera de la selección militar automática y protegido contra daño. No bloquea el paso.
+
+**Abastecimiento automático.** La aprobación de fabricación u obra incluye la búsqueda de los materiales necesarios. El mod vuelve a comprobar las existencias al ejecutar y toma solo lo que falta en este orden.
+
+1. La mochila del ingeniero.
+2. Los cofres normales, de almacenamiento y proveedores de tu equipo en zonas exploradas de esa superficie. Se excluyen los solicitadores, los búfer, los inoperables y los marcados para desmontar. Tampoco se vacían máquinas, vehículos ni vagones.
+3. Tu inventario principal. Si hace falta, Codex vuelve hasta vos y toma el faltante sin una consulta adicional.
+
+Se consumen objetos reales de calidad normal. La previsualización y las consultas no retiran nada. Los materiales recuperados y los sobrantes quedan con Codex. Para recibirlos, escribí `/codex-return` en la consola de Factorio. Si te falta espacio, Codex conserva el resto. La cola sigue corriendo.
+
+**Trabajo remoto.** El ingeniero se teletransporta dentro de zonas ya exploradas, incluso sin cobertura de radar actual. Para un lote extenso puede hacer varias paradas con una aprobación. Se comprueban el terreno, las colisiones, el alcance y la identidad de cada objetivo de desmontaje. Tu posición, tu cursor, tu cola y tu TP de emergencia se mantienen independientes. Si estás ocupando una casilla necesaria, liberala para poder construir.
+
+Para volver al modo clásico, desactivá **Ajustes de mods → Por jugador → Ingeniero independiente de Codex**. El cambio invalida las propuestas pendientes. Podés recuperar el contenido de su inventario incluso en modo clásico.
 
 ## Chat dentro del juego
 
@@ -33,17 +51,17 @@ Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, fab
 
 El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, cambiás de personaje o superficie, o recargás la partida, el pedido puede vencer antes. El puente deja de esperar tras 55 segundos de reloj. Ante un error después de aprobar, inspeccioná el mundo antes de pedir otro intento.
 
-**Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Para empezar necesitás los materiales, el cursor vacío y espacio para colocar las piezas.
+**Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Para empezar hacen falta los materiales y espacio para colocar las piezas. En modo clásico también necesitás el cursor vacío.
 
-**Posicionamiento para trabajar.** Si te falta alcance o estás parado sobre la obra, el agente puede incluir un TP en el lote de construcción o desmontaje. El mod busca un lugar libre y visible en la misma superficie desde donde puedas alcanzar todo el lote. El panel muestra el destino junto a las piezas. Si rechazás el pedido, te quedás donde estás. Si aceptás, se verifica otra vez el destino y quedás en la nueva posición después del trabajo. Tenés que estar a pie. Este TP funciona aunque se esté recargando el de emergencia y conserva el tiempo de recarga. Si no hay una posición común, dividí la obra por zonas o usá fantasmas.
+**Posicionamiento en modo clásico.** Si te falta alcance o estás parado sobre la obra, el agente puede incluir un TP en el lote de construcción o desmontaje. El mod busca un lugar libre y visible en la misma superficie desde donde puedas alcanzar todo el lote. El panel muestra el destino junto a las piezas. Si rechazás el pedido, te quedás donde estás. Si aceptás, se verifica otra vez el destino y quedás en la nueva posición después del trabajo. Tenés que estar a pie. Este TP funciona aunque se esté recargando el de emergencia y conserva el tiempo de recarga. Si no hay una posición común, dividí la obra por zonas o usá fantasmas.
 
 Si el motor rechaza una colocación durante la ejecución, el lote se detiene. Las piezas ya instaladas se conservan. Revisá `placed`, `complete`, `consumed` y, si corresponde, `failed_index` antes de preparar lo que falta.
 
-**Fabricación manual.** Probá con «Construí esta línea y fabricá a mano lo que falte». El agente puede pedirte una aprobación para agregar varias recetas a tu cola de fabricación. Después de fabricar, la construcción se aprueba por separado. Factorio reserva los ingredientes del inventario, agrega los pasos intermedios y usa el tiempo normal. Para tres cintas amarillas se ejecuta dos veces la receta y obtenés cuatro. Las placas que requieren un horno siguen necesitando fundición.
+**Fabricación manual.** Probá con «Construí esta línea y fabricá a mano lo que falte». El agente puede pedirte una aprobación para agregar varias recetas a la cola de Codex o, en modo clásico, a la tuya. Después de fabricar, la construcción se aprueba por separado. Factorio reserva los ingredientes del inventario, agrega los pasos intermedios y usa el tiempo normal. Para tres cintas amarillas se ejecuta dos veces la receta y obtenés cuatro. Las placas que requieren un horno siguen necesitando fundición.
 
-Cada receta se comprueba por separado. Si varias compiten por los mismos materiales, el pedido puede detenerse a mitad de camino. Lo que ya entró en la cola sigue su curso. `complete` indica que todo entró en la cola. Para saber si terminó, consultá `inspect_crafting` y el inventario.
+Codex comprueba los ingredientes del conjunto antes de abastecerse. En el modo clásico cada receta se comprueba por separado. Si varias compiten por los mismos materiales, el pedido puede detenerse a mitad de camino. Lo que ya entró en la cola sigue su curso. `complete` indica que todo entró en la cola. Para saber si terminó, consultá `inspect_crafting` y el inventario.
 
-**Reemplazar una instalación.** Podés pedir «Desmontá las perforadoras viejas, construí sobre los fantasmas de esta etapa y dejá los demás para después». El retiro y la construcción se aprueban por separado, una vez por lote. Para desmontar, andá a pie y dejá espacio en el inventario. El mod verifica la identidad de cada objetivo y el alcance antes de mostrar el pedido y al aprobar. Usa la acción de minado del personaje, incluso para las estructuras que colocaste vos. Revisá antes el contenido de las máquinas y vaciá los fluidos que quieras conservar. Cancelar un fantasma no devuelve materiales. Si Factorio interrumpe el retiro, lo ya desmontado se mantiene. Revisá `removed`, `complete` y `failed_index` antes de continuar.
+**Reemplazar una instalación.** Podés pedir «Desmontá las perforadoras viejas, construí sobre los fantasmas de esta etapa y dejá los demás para después». El retiro y la construcción se aprueban por separado, una vez por lote. Para desmontar hace falta espacio en el inventario del ingeniero. En modo clásico andá a pie y dejá espacio en el tuyo. El mod verifica la identidad de cada objetivo y el alcance antes de mostrar el pedido y al aprobar. Usa la acción de minado del personaje, incluso para las estructuras que colocaste vos. Revisá antes el contenido de las máquinas y vaciá los fluidos que quieras conservar. Cancelar un fantasma no devuelve materiales. Si Factorio interrumpe el retiro, lo ya desmontado se mantiene. Revisá `removed`, `complete` y `failed_index` antes de continuar.
 
 Podés construir directamente sobre un fantasma de tu equipo si coinciden el nombre, el centro, la orientación y la calidad normal. Se consume la pieza del inventario. Para cambiar de pieza u orientación, cancelá primero el fantasma incompatible. Los planos con receta explícita y las cintas subterráneas requieren una ubicación libre.
 
@@ -72,20 +90,21 @@ Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directame
 
 | Herramienta | Argumentos y efecto |
 | --- | --- |
-| `inspect_inventory` | Posición, superficie, tick, objetos por calidad y cooldown restante |
-| `inspect_crafting` | `recipes` opcional con hasta 16 nombres. Muestra la cola del personaje, las unidades en cola sin contar intermedios (`queued_items`) y las que podrías fabricar ahora por receta (`craftable_items`). `wait_seconds` opcional de 0 a 15 para esperar a que se vacíe la cola |
+| `inspect_inventory` | Posición, superficie, tick, objetos por calidad y cooldown del jugador |
+| `inspect_engineer` | Modo independiente (`enabled`), presencia, posición, inventario y tamaño de la cola de Codex en esta superficie |
+| `inspect_crafting` | `recipes` opcional con hasta 16 nombres. Muestra la cola del trabajador activo, las unidades en cola sin contar intermedios (`queued_items`) y las que podrías fabricar ahora por receta (`craftable_items`, estimación hasta el límite del pedido en modo independiente). `wait_seconds` opcional de 0 a 15 para esperar a que se vacíe la cola |
 | `craft_items` | `confirm` y `items` con 1 a 16 entradas de `recipe` y `count` (de 1 a 1000 unidades de salida adicionales por receta). Admite recetas manuales desbloqueadas de un producto y cantidad fija. En el chat se llama `request_craft_items` |
-| `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales visibles con `unit_number` cuando existe. Los fantasmas tienen `name="entity-ghost"` y el nombre de la pieza en `ghost` |
+| `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales en áreas exploradas (visibles en modo clásico) con `unit_number` cuando existe. Los fantasmas tienen `name="entity-ghost"` y el nombre de la pieza en `ghost` |
 | `inspect_machine` | `x`, `y`. Estado, energía, inventarios, fluidos y receta según corresponda |
 | `research` | `recipe` o `technology` opcionales. Sin filtros devuelve progreso y opciones |
 | `production` | `item`. Producción y consumo por minuto en la superficie actual, calidad normal |
 | `plan_production` | `machine`, `recipe`, `product`, `per_second`. Capacidad teórica e insumos. Supone suministro continuo, sin módulos, bonus, combustible ni transporte |
-| `preview_blueprint` | `entities`. Valida el plano, cuenta los fantasmas compatibles en `existing_ghosts`, informa el alcance y las posiciones fuera de alcance con `build_distance`, `out_of_reach` y `first_out_of_reach`, indica si el personaje obstruye el plano con `player_blocking`, sugiere `work_position` cuando hace falta y es posible, calcula el costo y exporta una cadena si cabe en 4096 bytes |
+| `preview_blueprint` | `entities`. Valida el plano, cuenta los fantasmas compatibles, calcula el costo, las paradas y los faltantes (`missing_from_inventory`) y exporta una cadena si cabe en 4096 bytes. En modo independiente incluye las existencias del ingeniero, de los cofres y del jugador |
 | `deliver_blueprint` | `entities`. Entrega el plano al cursor vacío |
 | `place_ghosts` | `entities`, `confirm`. Conserva los fantasmas compatibles (`existing_ghosts`) y coloca los faltantes (`placed`). Verificá `complete`. Los robots pueden empezar en el acto |
-| `remove_entities` | `confirm` y `entities` con 1 a 64 objetivos de tu equipo. Por cada uno enviá `unit_number`, `x`, `y`, `name` y `ghost` booleano. Para un fantasma usá `ghost=true` y copiá en `name` el valor de `ghost` de la inspección. Con `auto_position=true` permite el TP si hace falta. En el chat se llama `request_remove_entities` |
-| `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. Con `auto_position=true` permite el TP si hace falta. En el chat se llama `request_build_entities` |
-| `build_entity` | Solo para clientes externos y terminal. `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del personaje, con cursor vacío |
+| `remove_entities` | `confirm` y `entities` con 1 a 64 objetivos de tu equipo. Por cada uno enviá `unit_number`, `x`, `y`, `name` y `ghost` booleano. Para un fantasma usá `ghost=true` y copiá en `name` el valor de `ghost` de la inspección. Codex se posiciona automáticamente. En modo clásico `auto_position=true` permite el TP del jugador. En el chat se llama `request_remove_entities` |
+| `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. Codex se posiciona automáticamente. En modo clásico `auto_position=true` permite el TP del jugador. En el chat se llama `request_build_entities` |
+| `build_entity` | Solo para clientes externos y terminal. `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del trabajador activo |
 | `teleport` | `x`, `y`, `confirm`. Destino visible y libre en la misma superficie, fuera de vehículos. Cada salto exitoso inicia 108 000 ticks de espera guardados por jugador, 30 minutos a 60 ticks/s. La pausa detiene el reloj |
 | `run_lua` | `code`, `confirm`. Desactivada por defecto. Hasta 512 bytes y 100 tokens sobre copias de datos de jugador, inventario e investigación |
 
@@ -131,4 +150,5 @@ export FACTORIO_BIN="$HOME/Library/Application Support/Steam/steamapps/common/Fa
 python3 tests/live_game.py
 python3 tests/http_game.py
 python3 tests/chat_game.py
+python3 tests/engineer_game.py
 ```

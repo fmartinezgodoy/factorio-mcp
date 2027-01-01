@@ -2,9 +2,17 @@ namespace copilot.inventory.infrastructure
 
 pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
     tools.push(copilot.infrastructure.tool(
+        "inspect_engineer", r#"Read independent mode, Codex engineer position, own inventory and queue size on this surface. No spawn or transfer. Use preview_blueprint to check total supplies including friendly chests and the player."#,
+        r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#, true,
+    )?)
+    tools.push(copilot.infrastructure.tool(
         "inspect_inventory", r#"Read player position, inventory, game tick and remaining emergency cooldown."#,
         r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#, true,
     )?)
+}
+
+pub fn inspect_engineer(raw: str) -> str needs { copilot.inventory.domain.Port } fails { std.json.Bad } {
+    copilot.inventory.application.inspect_engineer(std.json.decode<copilot.inventory.domain.Inventory>(raw)?)
 }
 
 pub fn inspect_inventory(raw: str) -> str needs { copilot.inventory.domain.Port } fails { std.json.Bad } {

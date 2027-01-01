@@ -9,13 +9,18 @@ pub fn inspect(q: copilot.crafting.domain.Query) -> str needs { copilot.crafting
             if !copilot.valid_name(name) { return "ERROR: invalid recipe" }
         }
     }
-    let state = copilot.crafting.domain.Port.inspect(q)
+    // While waiting, read only the queue. Count the factory's supplies once at the end.
+    let poll = copilot.crafting.domain.Query { recipes: .None, wait_seconds: .None }
     for _ in 0..wait {
-        if (std.json.Cursor.new(state).u64_or("queue_size", 0) ?? 0) == 0 { break }
+        let state = copilot.crafting.domain.Port.inspect(poll)
+        if state.starts_with("ERROR:") { return state }
+        if (std.json.Cursor.new(state).u64_or("queue_size", 0) ?? 0) == 0 {
+            if q.recipes.is_none() { return state }
+            break
+        }
         std.sys.Clock.sleep(std.time.seconds(1))
-        state = copilot.crafting.domain.Port.inspect(q)
     }
-    state
+    copilot.crafting.domain.Port.inspect(q)
 }
 
 pub fn enqueue(order: copilot.crafting.domain.Order) -> str needs { copilot.crafting.domain.Port } {

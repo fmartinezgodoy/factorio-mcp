@@ -63,7 +63,8 @@ def checks(port, token, lua, mode):
     tools = request("tools/list", {})["tools"]
     names = {t["name"] for t in tools}
     assert ("run_lua" in names) == lua
-    assert len(names) == {"advisor": 8, "architect": 10, "builder": 15}[mode] + int(lua)
+    assert len(names) == {"advisor": 9, "architect": 11, "builder": 16}[mode] + int(lua)
+    assert not tool("inspect_engineer")["enabled"]
     assert "inspect_crafting" in names and tool("inspect_crafting")["queue_size"] == 0
     assert ("craft_items" in names) == (mode == "builder")
     assert ("remove_entities" in names) == (mode == "builder")
@@ -142,7 +143,7 @@ def main():
 script.on_nth_tick(47, function()
   if game.tick == 47 then game.connected_players[1].insert{name="iron-plate", count=10} end
 end)
-""")
+""", independent=False)
         try:
             for _ in range(900):
                 if (world / "script-output" / "ready").exists():

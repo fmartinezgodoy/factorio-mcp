@@ -1,6 +1,10 @@
 namespace copilot.inventory.infrastructure
 
 pub layer Factorio: copilot.inventory.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn inspect_engineer(q: copilot.inventory.domain.Inventory) -> str {
+        copilot.infrastructure.Bridge.call("inspect_engineer", std.json.encode(q))
+    }
+
     fn inspect_inventory(q: copilot.inventory.domain.Inventory) -> str {
         copilot.infrastructure.Bridge.call("inspect_inventory", std.json.encode(q))
     }

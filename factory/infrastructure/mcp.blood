@@ -2,7 +2,7 @@ namespace copilot.factory.infrastructure
 
 pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
     tools.push(copilot.infrastructure.tool(
-        "inspect_area", r#"Inspect visible friendly and neutral entities. Supply both coordinates or neither (player). Reduce radius or filter by name if truncated. For ghosts use name=entity-ghost. Friendly targets include unit_number for exact removal."#,
+        "inspect_area", r#"Inspect friendly and neutral entities in explored areas (visible in legacy mode). Supply both coordinates or neither (player). Reduce radius or filter by name if truncated. For ghosts use name=entity-ghost. Friendly targets include unit_number for exact removal."#,
         r#"{"type":"object","properties":{"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"radius":{"type":"integer","minimum":1,"maximum":32},"name":{"type":"string","minLength":1,"maxLength":200}},"required":[],"additionalProperties":false}"#, true,
     )?)
     tools.push(copilot.infrastructure.tool(

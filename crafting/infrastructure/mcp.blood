@@ -2,12 +2,12 @@ namespace copilot.crafting.infrastructure
 
 pub fn register(mut tools: Vec<mcp.Tool>, builder: bool) fails { mcp.Error } {
     tools.push(copilot.infrastructure.tool(
-        "inspect_crafting", r#"Read the character's hand crafting queue and check up to 16 recipe names. craftable_items includes automatic intermediates, independently per recipe. queued_items excludes prerequisites. Optionally wait up to 15 seconds for the queue to drain. Verify inventory before building."#,
+        "inspect_crafting", r#"Read the active worker's hand crafting queue and check up to 16 recipe names. craftable_items includes automatic intermediates, independently per recipe. Independent mode includes chests and player supplies up to the order limit. queued_items excludes prerequisites. Optionally wait up to 15 seconds for the queue to drain. Verify inventory before building."#,
         r#"{"type":"object","properties":{"recipes":{"type":"array","maxItems":16,"items":{"type":"string","minLength":1,"maxLength":200}},"wait_seconds":{"type":"integer","minimum":0,"maximum":15}},"additionalProperties":false}"#, true,
     )?)
     if !builder { return }
     tools.push(copilot.infrastructure.tool(
-        "craft_items", r#"Queue ONE hand crafting order from player inventory, including automatic prerequisites. For each recipe count is additional OUTPUT ITEMS, rounded up to whole crafts. Check inspect_crafting and subtract queued items first. Factorio reserves ingredients in order. If shared ingredients run out check complete and queued. Queued is not finished. Wait using inspect_crafting before building."#,
+        "craft_items", r#"Queue ONE hand crafting order with automatic prerequisites. Independent Codex uses its own queue, inventory, friendly chests, then the player backpack. No separate supply request. For each recipe count is additional OUTPUT ITEMS, rounded up to whole crafts. Check inspect_crafting and subtract queued items first. Factorio reserves ingredients in order. If shared ingredients run out check complete and queued. Queued is not finished. Wait using inspect_crafting before building."#,
         r#"{"type":"object","properties":{"items":{"type":"array","minItems":1,"maxItems":16,"items":{"type":"object","properties":{"recipe":{"type":"string","minLength":1,"maxLength":200},"count":{"type":"integer","minimum":1,"maximum":1000}},"required":["recipe","count"],"additionalProperties":false}},"confirm":{"type":"boolean","const":true}},"required":["items","confirm"],"additionalProperties":false}"#, false,
     )?)
 }

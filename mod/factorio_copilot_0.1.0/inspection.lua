@@ -1,5 +1,6 @@
 local player_actions = require("player_actions")
-local M = {}
+local engineer = require("engineer")
+local M = {inspect_engineer=engineer.inspect}
 local statuses = {}
 for name, value in pairs(defines.entity_status) do statuses[value] = name end
 
@@ -18,7 +19,7 @@ end
 function M.inspect_area(player, args)
   local center = player.position
   if args.x ~= nil or args.y ~= nil then center = player_actions.position(args.x, args.y) end
-  if not player_actions.visible(player, center) then error("Center outside visibility.", 0) end
+  if not engineer.known(player, center) then error("Center outside visibility.", 0) end
   local radius = args.radius or 12
   if type(radius) ~= "number" or radius % 1 ~= 0 or radius < 1 or radius > 32 then
     error("Radius must be an integer from 1 to 32.", 0)
@@ -35,7 +36,7 @@ function M.inspect_area(player, args)
   }
   local budget = 7400
   for _, entity in ipairs(entities) do
-    if player_actions.visible(player, entity.position) then
+    if engineer.known(player, entity.position) then
       local name = entity.name
       result.total = result.total + 1
       if result.counts[name] then
@@ -62,10 +63,10 @@ end
 
 function M.inspect_machine(player, args)
   local pos = player_actions.position(args.x, args.y)
-  if not player_actions.visible(player, pos) then error("Position outside visibility.", 0) end
+  if not engineer.known(player, pos) then error("Position outside visibility.", 0) end
   local entities = player.surface.find_entities_filtered{position = pos, force = player.force}
   for _, entity in ipairs(entities) do
-    if entity.type ~= "character" and player_actions.visible(player, entity.position) then
+    if entity.type ~= "character" and engineer.known(player, entity.position) then
       local data = summary(entity)
       data.type, data.energy_joules = entity.type, entity.energy
       data.inventories = {}
