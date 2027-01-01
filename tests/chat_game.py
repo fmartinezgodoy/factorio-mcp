@@ -27,7 +27,11 @@ function chat.poll(player, nonce)
   if not player.gui.screen.copilot_toggle then return poll(player, nonce) end
   local history = storage.copilot_chat.history
   if step < 3 and #history == step * 2 then
-    if step == 0 then assert(player.insert{name="transport-belt",count=15} == 15) end
+    if step == 0 then
+      assert(player.insert{name="transport-belt",count=11} == 11)
+      assert(player.insert{name="iron-plate",count=6} == 6)
+      assert(player.teleport({-10,0}))
+    end
     poll(player, nonce)
     if not player.gui.screen.copilot_panel then chat.toggle(player) end
     player.gui.screen.copilot_panel.entry.prompt.text = "Pregunta local " .. step
@@ -42,22 +46,28 @@ script.on_nth_tick(17, function()
   local frame = player.gui.screen.copilot_panel
   if not frame or not frame.review or not frame.review.visible then return end
   decisions = decisions + 1
-  assert(decisions <= 3 and not frame.entry.visible)
-  if decisions <= 2 then
+  assert(decisions <= 4 and not frame.entry.visible)
+  if decisions == 1 then
+    assert(frame.transcript.children[1].caption[1] == "copilot-chat.craft_items")
+    assert(player.get_item_count("transport-belt") == 23 and player.crafting_queue_size == 0)
+  elseif decisions <= 3 then
     assert(frame.transcript.children[1].caption[1] == "copilot-chat.build_entities")
-    assert(#frame.transcript.children == 31)
-    assert(frame.transcript.children[3].caption == "1 × stone-furnace  ·  27 × transport-belt")
+    assert(player.position.x == -10 and player.get_item_count("iron-plate") == 0)
+    assert(#frame.transcript.children == 32)
+    assert(frame.transcript.children[3].caption[1] == "copilot-chat.work_jump")
+    assert(frame.transcript.children[4].caption == "1 × stone-furnace  ·  27 × transport-belt")
     assert(player.get_item_count("stone-furnace") == 1)
     assert(player.get_item_count("transport-belt") == 27)
     assert(player.surface.count_entities_filtered{name="transport-belt"} == 0)
   else
+    assert(player.position.x ~= -10 and player_actions.remaining(player) == 0)
     assert(player.get_item_count("transport-belt") == 0)
     assert(player.surface.count_entities_filtered{name="transport-belt"} == 27)
     assert(player.get_item_count("stone-furnace") == 0)
     assert(player.surface.find_entity("stone-furnace", {4,0}))
   end
   assert(player.surface.count_entities_filtered{name="entity-ghost"} == 0)
-  local target = decisions == 1 and frame.review.reject or frame.review.approve
+  local target = decisions == 2 and frame.review.reject or frame.review.approve
   script.get_event_handler(defines.events.on_gui_click){
     name=defines.events.on_gui_click, element=target, player_index=player.index,
     button=defines.mouse_button_type.left}
@@ -86,7 +96,7 @@ script.on_nth_tick(61, function()
   elseif #history >= 2 and #history % 2 == 0 then
     assert(history[#history].text == "Respuesta " .. step, tostring(history[#history].text))
     if #history == 6 and not history[6].local_echo and not storage.notified then
-      assert(decisions == 3)
+      assert(decisions == 4)
       assert(game.connected_players[1].surface.count_entities_filtered{name="entity-ghost"} == 1)
       storage.notified = true
       chat.toggle(game.connected_players[1])
@@ -105,20 +115,27 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if count == 1:
             item = dict(type="function_call", id="fc_local", namespace="mcp__factorio",
                         name="inspect_inventory", call_id="check", arguments="{}")
-        elif count in (2, 4):
+        elif count == 2:
+            args = dict(items=[dict(recipe="transport-belt", count=4)], confirm=True)
+            item = dict(type="function_call", id="fc_craft", namespace="mcp__factorio",
+                        name="request_craft_items", call_id="craft", arguments=json.dumps(args))
+        elif count == 3:
+            item = dict(type="function_call", id="fc_queue", namespace="mcp__factorio",
+                        name="inspect_crafting", call_id="queue", arguments='{"wait_seconds": 3}')
+        elif count in (4, 6):
             rows = [dict(name="transport-belt", x=x + 0.5, y=y + 0.5, direction=4)
                     for y in (-3, -2, 1, 2) for x in range(-4, 3)]
             rows[-1] = dict(name="stone-furnace", x=4, y=0)
             item = dict(type="function_call", id=f"fc_{count}", namespace="mcp__factorio",
                         name="request_build_entities", call_id=f"proposal{count}",
-                        arguments=json.dumps(dict(entities=rows, confirm=True)))
-        elif count == 6:
+                        arguments=json.dumps(dict(entities=rows, confirm=True, auto_position=True)))
+        elif count == 8:
             args = dict(entities=[dict(name="transport-belt", x=6.5, y=1.5, direction=4)], confirm=True)
             item = dict(type="function_call", id=f"fc_{count}", namespace="mcp__factorio",
                         name="request_place_ghosts", call_id=f"proposal{count}", arguments=json.dumps(args))
         else:
             item = dict(type="message", id=f"msg_{count}", role="assistant",
-                        content=[dict(type="output_text", text=f"Respuesta {(count - 1) // 2}")])
+                        content=[dict(type="output_text", text=f"Respuesta {(count - 3) // 2}")])
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -203,16 +220,19 @@ def test(root, server):
         assert association["shared"]
         desktop_turn(env, association["thread"])
         assert game.wait(timeout=34) == 0, (root / "world/test.log").read_text()[-1200:]
-        assert len(server.calls) == 9
+        assert len(server.calls) == 11
         assert "De vuelta" in json.dumps(server.calls[-1])
         assert "Pregunta local 2" in json.dumps(server.calls[-1]) and "Desde Codex" in json.dumps(server.calls[-1])
         assert "transport-belt" in json.dumps(server.calls[1][-1])
-        declined = json.dumps(server.calls[2][-1])
+        assert "queued" in json.dumps(server.calls[2][-1])
+        assert "queue_size" in json.dumps(server.calls[3][-1])
+        declined = json.dumps(server.calls[4][-1])
         assert "Player declined" in declined, declined[:500]
-        placed = json.dumps(server.calls[4][-1])
+        placed = json.dumps(server.calls[6][-1])
+        assert "work_position" in placed
         assert "placed" in placed and "complete" in placed and "28" in placed, placed[:500]
-        assert "placed" in json.dumps(server.calls[6][-1])
-        history = json.dumps(server.calls[3])
+        assert "placed" in json.dumps(server.calls[8][-1])
+        history = json.dumps(server.calls[5])
         assert "Pregunta local 0" in history and "Pregunta local 1" in history
         assert len(list((root / "factorio-mcp/threads").glob("*.json"))) == 1
     finally:
@@ -230,4 +250,4 @@ if __name__ == "__main__":
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         test(Path(d), srv)
         srv.shutdown()
-    print("In-game widgets, rejected batch, 28 real placements, ghosts and shared desktop turn passed")
+    print("In-game widgets, hand crafting, rejected batch, work teleport, 28 real placements, ghosts and shared desktop turn passed")

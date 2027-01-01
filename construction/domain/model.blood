@@ -21,6 +21,8 @@ pub struct Piece {
 
 @derive(std.Json)
 pub struct Batch {
+    @std.Json(omit_empty: true)
+    pub auto_position: Option<bool>
     pub entities: Vec<Piece>
     pub confirm: bool
 }
@@ -37,6 +39,8 @@ pub struct Target {
 
 @derive(std.Json)
 pub struct Removal {
+    @std.Json(omit_empty: true)
+    pub auto_position: Option<bool>
     pub entities: Vec<Target>
     pub confirm: bool
 }

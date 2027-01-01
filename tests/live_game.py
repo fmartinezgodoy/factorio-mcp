@@ -178,6 +178,32 @@ def run_checks(sock, address, token):
     call("build_entity", name="stone-furnace", x=1, y=1, confirm=True)
     call("remove_entities", entities=[mine], confirm=True, reject=True)
     assert call("inspect_machine", x=1, y=1)["unit_number"] != mine["unit_number"]
+    # No jump if unnecessary, unauthorized, unaffordable or physically impossible.
+    both = [dict(name="transport-belt", x=x, y=-8.5) for x in (-10.5,10.5)]
+    assert not call("preview_blueprint", entities=both)["can_auto_position"]
+    call("build_entities", entities=both, confirm=True, auto_position=True, reject=True)
+    call("build_entities", entities=[both[0]], confirm=True, auto_position=False, reject=True)
+    call("build_entities", entities=[dict(name="stone-furnace", x=-10, y=-9)],
+         confirm=True, auto_position=True, reject=True)
+    assert call("inspect_inventory")["position"] == after["position"]
+    nearby = call("build_entities", entities=[dict(name="transport-belt", x=4.5, y=1.5)],
+                  confirm=True, auto_position=True)
+    assert nearby["complete"] and "work_position" not in nearby
+    underfoot = [dict(name="transport-belt", x=3.5, y=3.5)]
+    assert call("preview_blueprint", entities=underfoot)["player_blocking"]
+    moved_aside = call("build_entities", entities=underfoot, confirm=True, auto_position=True)
+    assert moved_aside["complete"] and moved_aside["work_position"] != after["position"]
+    task = dict(entities=[both[0]], confirm=True, auto_position=True, request_id="work-jump")
+    built = call("build_entities", **task)
+    assert built["complete"] and built == call("build_entities", **task)
+    state = call("inspect_inventory")
+    assert state["position"] == built["work_position"]
+    assert state["teleport_cooldown_ticks"] + state["tick"] == moved["next_tick"]
+    remote = call("inspect_machine", x=1, y=1)
+    teardown = dict(entities=[dict(mine, unit_number=remote["unit_number"])], confirm=True)
+    call("remove_entities", **teardown, reject=True)
+    mined = call("remove_entities", **teardown, auto_position=True)
+    assert mined["structures"] == 1 and mined["work_position"] != built["work_position"]
     delivery = call("deliver_blueprint", entities=[dict(name="transport-belt", x=4.5, y=5.5)])
     assert delivery["in_cursor"]
 

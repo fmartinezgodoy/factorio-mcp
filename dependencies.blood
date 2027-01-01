@@ -4,6 +4,7 @@ pub fn catalog(config: Config) -> mcp.Catalog fails { mcp.Error } {
     let tools: Vec<mcp.Tool> = []
     copilot.factory.infrastructure.register(mut tools)?
     copilot.inventory.infrastructure.register(mut tools)?
+    copilot.crafting.infrastructure.register(mut tools, config.mode == .Builder)?
     copilot.production.infrastructure.register(mut tools)?
     copilot.research.infrastructure.register(mut tools)?
     copilot.blueprints.infrastructure.register(mut tools, config.mode != .Advisor)?
@@ -24,6 +25,8 @@ pub fn dispatch(name: str, raw: str) -> str
     needs {
         copilot.factory.domain.Port,
         copilot.inventory.domain.Port,
+        copilot.crafting.domain.Port,
+        std.sys.Clock,
         copilot.production.domain.Port,
         copilot.research.domain.Port,
         copilot.blueprints.domain.Port,
@@ -36,6 +39,8 @@ pub fn dispatch(name: str, raw: str) -> str
     match name {
         "inspect_area" => copilot.factory.infrastructure.inspect_area(raw)?,
         "inspect_machine" => copilot.factory.infrastructure.inspect_machine(raw)?,
+        "inspect_crafting" => copilot.crafting.infrastructure.inspect(raw)?,
+        "craft_items" => copilot.crafting.infrastructure.enqueue(raw)?,
         "inspect_inventory" => copilot.inventory.infrastructure.inspect_inventory(raw)?,
         "plan_production" => copilot.production.infrastructure.plan_production(raw)?,
         "production" => copilot.production.infrastructure.production(raw)?,
@@ -56,9 +61,9 @@ pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, s
     fails { mcp.Error, mcp.http.Error, std.sys.IoError, http.RouteConflict }
 {
     let session = mcp.Session.Config.new("factorio-mcp", "0.1.0")
-    session.instructions = .Some("Use visible areas only. Preview before building. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
+    session.instructions = .Some("Use visible areas only. Preview before building. Use inspect_crafting and craft_items for shortages and auto_position for work outside reach. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
     if !config.chat_dir.is_empty() {
-        session.instructions = .Some("Inspect and preview first. Use request_build_entities once for ALL missing physical pieces. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
+        session.instructions = .Some("Inspect and preview first. Use inspect_crafting and request_craft_items for shortages. Use auto_position for work outside reach. Use request_build_entities once for ALL missing physical pieces. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
     }
     let server = mcp.http.Server.new(mcp.http.Server.Config {
         session, max_message_bytes: 32768, max_sessions: 8, max_streams: 12,
@@ -81,6 +86,7 @@ pub fn invoke(port: u16, token: str, turn: str, call: mcp.Tool.Call) -> str
         copilot.infrastructure.Local(port, token, turn),
         copilot.factory.infrastructure.Factorio,
         copilot.inventory.infrastructure.Factorio,
+        copilot.crafting.infrastructure.Factorio,
         copilot.production.infrastructure.Factorio,
         copilot.research.infrastructure.Factorio,
         copilot.blueprints.infrastructure.Factorio,

@@ -1,0 +1,52 @@
+namespace copilot.crafting.application
+
+pub fn inspect(q: copilot.crafting.domain.Query) -> str needs { copilot.crafting.domain.Port, std.sys.Clock } {
+    let wait = q.wait_seconds ?? 0
+    if wait > 15 { return "ERROR: wait_seconds must be at most 15" }
+    if q.recipes is .Some(names) {
+        if names.len() > 16 { return "ERROR: inspect at most 16 recipes" }
+        for name in names {
+            if !copilot.valid_name(name) { return "ERROR: invalid recipe" }
+        }
+    }
+    let state = copilot.crafting.domain.Port.inspect(q)
+    for _ in 0..wait {
+        if (std.json.Cursor.new(state).u64_or("queue_size", 0) ?? 0) == 0 { break }
+        std.sys.Clock.sleep(std.time.seconds(1))
+        state = copilot.crafting.domain.Port.inspect(q)
+    }
+    state
+}
+
+pub fn enqueue(order: copilot.crafting.domain.Order) -> str needs { copilot.crafting.domain.Port } {
+    if !order.confirm || order.items.is_empty() || order.items.len() > 16 {
+        return "ERROR: confirm 1-16 hand crafting recipes"
+    }
+    let seen = std.Set.new<str>()
+    for item in order.items {
+        if !copilot.valid_name(item.recipe) || item.count == 0 || item.count > 1000
+            || !seen.insert(item.recipe.clone()) { return "ERROR: use distinct recipes and 1-1000 output items each" }
+    }
+    copilot.crafting.domain.Port.enqueue(order)
+}
+
+priv layer Queue: copilot.crafting.domain.Port {
+    fn inspect(q: copilot.crafting.domain.Query) -> str { "idle" }
+    fn enqueue(order: copilot.crafting.domain.Order) -> str { "queued" }
+}
+
+test "only confirmed distinct positive hand crafting orders reach the game" {
+    provide { Queue, std.sys.Host } {
+        let row = copilot.crafting.domain.Item { recipe: "transport-belt", count: 3 }
+        let q = copilot.crafting.domain.Order { items: [row.clone()], confirm: false }
+        assert enqueue(q).starts_with("ERROR:")
+        q.confirm = true
+        assert enqueue(q) == "queued"
+        q.items.push(move row)
+        assert enqueue(q).starts_with("ERROR:")
+        q.items = [copilot.crafting.domain.Item { recipe: "wooden-chest", count: 0 }]
+        assert enqueue(q).starts_with("ERROR:")
+        let query = copilot.crafting.domain.Query { recipes: .None, wait_seconds: .Some(16) }
+        assert inspect(query).starts_with("ERROR:")
+    }
+}

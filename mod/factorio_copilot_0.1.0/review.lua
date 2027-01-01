@@ -1,6 +1,7 @@
 -- Intentionally volatile. Neither an approval nor the command survives loading a save.
 local M = {lifetime = 3000, heartbeat_limit = 300}
-local allowed = {remove_entities=true, deliver_blueprint=true, place_ghosts=true, build_entities=true, teleport=true, run_lua=true}
+local crafting = require("crafting")
+local allowed = {craft_items=true, remove_entities=true, deliver_blueprint=true, place_ghosts=true, build_entities=true, teleport=true, run_lua=true}
 
 local function describe(row)
   local text = row.name .. "  (" .. row.x .. ", " .. row.y .. ")  " ..
@@ -10,7 +11,7 @@ local function describe(row)
   return text
 end
 
-function M.create(player, action, args, nonce)
+function M.create(player, action, args, nonce, destination)
   if not allowed[action] or (action ~= "deliver_blueprint" and args.confirm ~= true) then
     error("Invalid proposal", 0)
   end
@@ -19,6 +20,10 @@ function M.create(player, action, args, nonce)
     if not player.mod_settings["copilot-allow-lua"].value or type(args.code) ~= "string"
         or #args.code > 512 then error("Read-only Lua is disabled or invalid", 0) end
     rows[1] = args.code
+  elseif action == "craft_items" then
+    for i, row in ipairs(crafting.preflight(player, args)) do
+      rows[i] = {"copilot-chat.craft_row", row.crafts * row.per_craft, row.item, row.crafts, row.recipe}
+    end
   elseif action == "remove_entities" then
     for i, row in ipairs(args.entities) do
       rows[i] = {"copilot-chat." .. (row.ghost and "cancel_ghost" or "mine_structure"),
@@ -30,7 +35,7 @@ function M.create(player, action, args, nonce)
     if not args.entities or #args.entities < 1 or #args.entities > 128 then error("Invalid plan", 0) end
     for i, entity in ipairs(args.entities) do rows[i] = describe(entity) end
   end
-  return {id=nonce, action=action, args=args, rows=rows, surface=player.surface,
+  return {id=nonce, destination=destination, action=action, args=args, rows=rows, surface=player.surface,
     character=player.character, force=player.force, started=game.tick, heartbeat=game.tick}
 end
 
@@ -61,7 +66,12 @@ function M.display(frame, review, paragraph)
   title.style.maximal_width = 338
   title.style.single_line = false
   paragraph(list, review.surface.name)
-  if review.action == "remove_entities" then
+  if review.destination then
+    paragraph(list, {"copilot-chat.work_jump", review.destination.x, review.destination.y})
+  end
+  if review.action == "craft_items" then
+    paragraph(list, {"copilot-chat.craft_info"})
+  elseif review.action == "remove_entities" then
     local ghosts = 0
     for _, row in ipairs(review.args.entities) do if row.ghost then ghosts = ghosts + 1 end end
     paragraph(list, {"copilot-chat.removal_summary", #review.rows - ghosts, ghosts})

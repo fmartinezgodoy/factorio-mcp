@@ -17,7 +17,7 @@ pub fn remove_entities(q: copilot.construction.domain.Removal) -> str needs { co
 
 test "dismantling requires distinct inspected targets and confirmation" {
     let target = copilot.construction.domain.Target { name: "stone-furnace", x: 1.0, y: 1.0, ghost: false, unit_number: 12 }
-    let q = copilot.construction.domain.Removal { entities: [target.clone()], confirm: false }
+    let q = copilot.construction.domain.Removal { auto_position: .None, entities: [target.clone()], confirm: false }
     assert !valid_removal(q)
     q.confirm = true
     assert valid_removal(q)
@@ -41,7 +41,7 @@ pub fn build_entities(q: copilot.construction.domain.Batch) -> str needs { copil
 
 test "validate all placements before requesting one decision" {
     let belt = copilot.construction.domain.Piece { name: "transport-belt", x: 1.5, y: 0.5, direction: .Some(4) }
-    let q = copilot.construction.domain.Batch { entities: [], confirm: true }
+    let q = copilot.construction.domain.Batch { auto_position: .None, entities: [], confirm: true }
     assert !validate(q)
     q.entities.push(belt.clone())
     q.confirm = false

@@ -1,0 +1,10 @@
+namespace copilot.crafting.infrastructure
+
+pub layer Factorio: copilot.crafting.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn inspect(q: copilot.crafting.domain.Query) -> str {
+        copilot.infrastructure.Bridge.call("inspect_crafting", std.json.encode(q))
+    }
+    fn enqueue(order: copilot.crafting.domain.Order) -> str {
+        copilot.infrastructure.Bridge.call("craft_items", std.json.encode(order))
+    }
+}

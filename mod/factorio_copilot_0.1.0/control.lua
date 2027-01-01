@@ -1,5 +1,6 @@
 local chat = require("chat")
 local removal = require("removal")
+local crafting = require("crafting")
 local inspection = require("inspection")
 local player_actions = require("player_actions")
 local blueprints = require("blueprints")
@@ -9,17 +10,19 @@ local max_packet = 8192
 local blueprint_actions = {
   preview_blueprint = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true
 }
-local mutations = {remove_entities = true, teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true}
+local mutations = {craft_items = true, remove_entities = true, teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true}
 
-local function perform(action, player, args)
+local function perform(action, player, args, review)
   if not player.character or player.controller_type ~= defines.controllers.character then
     error("Return to your character to use the copilot.", 0)
   end
   if inspection[action] then return inspection[action](player, args) end
-  if action == "remove_entities" then return removal.run(player, args) end
+  if action == "inspect_crafting" then return crafting.inspect(player, args) end
+  if action == "craft_items" then return crafting.run(player, args) end
+  if action == "remove_entities" then return removal.run(player, args, review) end
   if action == "teleport" then return player_actions.teleport(player, args) end
   if action == "run_lua" then return expressions.run(player, args) end
-  if blueprint_actions[action] then return blueprints.handle(action, player, args) end
+  if blueprint_actions[action] then return blueprints.handle(action, player, args, review) end
   error("Unsupported action.", 0)
 end
 
@@ -32,10 +35,11 @@ local function execute(action, player, args, nonce)
   if action == "chat_opened" then return chat.opened(player, args) end
   if action == "chat_sync" then return chat.sync(player, args) end
   if action == "chat_answer" then return chat.answer(player, args) end
-  if action == "request_remove_entities" then removal.preflight(player, args) end
-  if action == "request_build_entities" then blueprints.preflight(player, args) end
   if action:sub(1, 8) == "request_" then
-    return chat.propose(player, action:sub(9), args, nonce)
+    local destination
+    if action == "request_remove_entities" then destination = removal.preflight(player, args) end
+    if action == "request_build_entities" then destination = blueprints.preflight(player, args) end
+    return chat.propose(player, action:sub(9), args, nonce, destination)
   end
   if action == "chat_review" then return chat.review(player, args, perform) end
   if args.copilot_turn and (mutations[action] or action == "run_lua") then

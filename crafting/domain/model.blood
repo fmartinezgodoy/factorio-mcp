@@ -1,0 +1,27 @@
+namespace copilot.crafting.domain
+
+@derive(std.Json)
+pub struct Query {
+    @std.Json(omit_empty: true)
+    pub recipes: Option<Vec<str>>
+    @std.Json(omit_empty: true)
+    pub wait_seconds: Option<u64>
+}
+
+@derive(std.Json)
+pub struct Item {
+    pub recipe: str
+    /// Requested output units. Factorio runs whole recipes.
+    pub count: u64
+}
+
+@derive(std.Json)
+pub struct Order {
+    pub items: Vec<Item>
+    pub confirm: bool
+}
+
+pub service Port {
+    fn inspect(q: Query) -> str
+    fn enqueue(order: Order) -> str
+}

@@ -256,14 +256,14 @@ local function update_review(player, notify)
   end
 end
 
-function M.propose(player, action, args, nonce)
+function M.propose(player, action, args, nonce, destination)
   if not M.matches(args.copilot_turn) or pending.review or not player.character then
     error("Inactive turn or approval already pending", 0)
   end
   if action == "build_entities" and pending.build_requested then
     error("Only one build proposal per turn. Inspect the results and wait for the player.", 0)
   end
-  pending.review = review.create(player, action, args, nonce)
+  pending.review = review.create(player, action, args, nonce, destination)
   if action == "build_entities" then pending.build_requested = true end
   update_review(player, true)
   return {review_id=nonce}
@@ -284,7 +284,7 @@ function M.review(player, args, perform)
   -- Consume before executing, even if Factorio refuses the operation.
   pending.review = nil
   if not proposal.decision then error("Player declined. Do not retry.", 0) end
-  return perform(proposal.action, player, proposal.args)
+  return perform(proposal.action, player, proposal.args, proposal)
 end
 
 local function finish(player, role, text)

@@ -1,4 +1,5 @@
 -- Use the native blueprint and cursor APIs. Never create, revive or remove a world entity.
+local work = require("work_position")
 local M = {}
 
 local function check(ok, message)
@@ -67,6 +68,7 @@ local function claim_footprint(player, plan, e, proto)
   -- Only a matching friendly ghost may share the target footprint.
   -- Manual checks also require resources under drills, unlike script builds.
   local area = {{x + 0.01, y + 0.01}, {x + w - 0.01, y + h - 0.01}}
+  local under_player = false
   for _, other in pairs(player.surface.find_entities_filtered{area=area}) do
     if other.type == "entity-ghost" then
       check(other.force == player.force and other.ghost_name == e.name
@@ -76,20 +78,23 @@ local function claim_footprint(player, plan, e, proto)
         "Blocked by incompatible ghost at index " .. e.entity_number .. ". Inspect before removing.")
       plan.existing[e.entity_number] = true
       plan.matched = plan.matched + 1
+    elseif plan.allow_move and other == player.character then
+      under_player, plan.player_blocking = true, true
     elseif other.force == player.force then
       error("Blocked position at index " .. e.entity_number .. " (" .. other.name .. ")", 0)
     end
   end
   check(player.surface.can_place_entity{
       name = e.name, position = e.position, direction = e.direction,
-      force = player.force, build_check_type = defines.build_check_type.manual, forced = false
+      force = player.force, forced = false,
+      build_check_type = under_player and defines.build_check_type.manual_ghost or defines.build_check_type.manual
     }, "Blocked position at index " .. e.entity_number)
 end
 
-local function validate(player, rows)
+local function validate(player, rows, allow_move)
   check(type(rows) == "table" and #rows >= 1 and #rows <= 128, "Expected 1 to 128 entities")
   local plan = {
-    entities = {}, items = {}, tiles = {}, existing = {}, matched = 0,
+    entities = {}, items = {}, tiles = {}, existing = {}, matched = 0, allow_move = allow_move,
     left = math.huge, top = math.huge, right = -math.huge, bottom = -math.huge
   }
   for i = 1, #rows do
@@ -158,30 +163,38 @@ local function reach(player, rows)
 end
 
 -- Check the entire order before showing it and again just before spending items.
-function M.preflight(player, args)
+function M.preflight(player, args, after_move)
   check(player.controller_type == defines.controllers.character and player.character and
     not player.cheat_mode, "Requires normal character control")
   check(args.confirm == true, "Explicit confirmation required")
   check(player.is_cursor_empty(), "Clear your cursor before building")
-  local plan = validate(player, args.entities)
+  local allow_move = args.auto_position == true and not after_move
+  local plan = validate(player, args.entities, allow_move)
   for _, row in ipairs(args.entities) do
     check(row.recipe == nil and row.belt_type == nil, "Use a blueprint for recipe or belt_type")
   end
   local outside, first = reach(player, args.entities)
-  if first then
+  if first and not allow_move then
     error(outside .. " outside build distance, first at index " .. first ..
-      ". Ask player to move near the center before building the full layout.", 0)
+      ". Use auto_position for a work teleport.", 0)
   end
   local inventory = player.get_main_inventory()
   for name, count in pairs(plan.items) do
     local have = inventory.get_item_count{name=name, quality="normal"}
     check(have >= count, "Missing normal-quality " .. name .. ": " .. (count - have))
   end
+  if first or plan.player_blocking then
+    local pos = work.find(player, args.entities, player.build_distance, plan.tiles)
+    check(pos, "No visible free work position within build distance of the entire batch. Check the site or plan smaller areas.")
+    return pos
+  end
 end
 
-local function build_entities(player, args)
-  M.preflight(player, args)
-  local result = {placed=0, count=#args.entities, complete=false, consumed={}}
+local function build_entities(player, args, review)
+  local pos = M.preflight(player, args)
+  work.move(player, pos, review)
+  if pos then M.preflight(player, args, true) end
+  local result = {work_position=pos, placed=0, count=#args.entities, complete=false, consumed={}}
   for i, row in ipairs(args.entities) do
     -- Preserve native cursor checks for each placement. Never undo a partial
     -- native build by destroying entities or minting replacement items.
@@ -241,17 +254,17 @@ local function blueprint(action, player, plan, stack)
   return result
 end
 
-function M.handle(action, player, args)
+function M.handle(action, player, args, review)
   check(player.controller_type == defines.controllers.character and player.character and
     not player.cheat_mode, "Requires normal character control")
   if action == "place_ghosts" or action == "build_entity" then
     check(args.confirm == true, "Explicit confirmation required")
   end
   if action == "build_entity" then return build(player, args) end
-  if action == "build_entities" then return build_entities(player, args) end
+  if action == "build_entities" then return build_entities(player, args, review) end
   check(action == "preview_blueprint" or action == "deliver_blueprint" or action == "place_ghosts",
     "Unknown blueprint action")
-  local plan = validate(player, args.entities)
+  local plan = validate(player, args.entities, action == "preview_blueprint")
   if action == "place_ghosts" and plan.matched > 0 then
     -- Never paste over existing ghosts: that could change their configuration.
     local missing = {}
@@ -276,6 +289,11 @@ function M.handle(action, player, args)
   if action == "preview_blueprint" then
     result.out_of_reach, result.first_out_of_reach = reach(player, args.entities)
     result.build_distance = player.build_distance
+    result.player_blocking = plan.player_blocking or false
+    if plan.player_blocking or result.out_of_reach > 0 then
+      result.work_position = work.find(player, args.entities, player.build_distance, plan.tiles)
+      result.can_auto_position = result.work_position ~= nil
+    end
   end
   return result
 end

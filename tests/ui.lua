@@ -143,13 +143,32 @@ script.on_nth_tick(121, function()
   click(frame.review.approve)
   assert(execute("chat_review", player, poll).removed == 1 and not furnace.valid)
   assert(not pcall(execute, "chat_review", player, poll))
-  local batch = {copilot_turn=turn, confirm=true, entities={{name="transport-belt",x=2.5,y=0.5}}}
+  assert(player.insert{name="iron-plate", count=10} == 10)
+  local craft = {copilot_turn=turn, confirm=true, items={{recipe="transport-belt", count=3}}}
+  assert(not pcall(execute, "craft_items", player, craft, "direct-craft"))
+  execute("request_craft_items", player, craft, "reject-craft")
+  poll.review_id = "reject-craft"
+  assert(frame.transcript.children[4].caption[1] == "copilot-chat.craft_row")
+  click(frame.review.reject)
+  assert(not pcall(execute, "chat_review", player, poll) and player.crafting_queue_size == 0)
+  execute("request_craft_items", player, craft, "accept-craft")
+  poll.review_id = "accept-craft"
+  click(frame.review.approve)
+  local accepted = execute("chat_review", player, poll)
+  assert(accepted.complete and accepted.queued[1].count == 4 and player.get_item_count("iron-plate") == 4)
+  assert(not pcall(execute, "chat_review", player, poll))
+  local queue = crafting.inspect(player, {recipes={"transport-belt","iron-gear-wheel"}})
+  assert(queue.queue_size == 2 and queue.queue[1].prerequisite and queue.recipes[1].queued_items == 4)
+  assert(queue.recipes[2].queued_items == 0 and player.get_item_count("transport-belt") == 12)
+  local batch = {copilot_turn=turn, auto_position=true, confirm=true, entities={{name="transport-belt",x=10.5,y=0.5}}}
   assert(not pcall(execute, "build_entities", player, batch, "direct-batch"))
   assert(not pcall(execute, "request_build_entity", player, params, "legacy"))
   execute("request_build_entities", player, batch, "one-batch")
+  assert(frame.transcript.children[3].caption[1] == "copilot-chat.work_jump")
   poll.review_id = "one-batch"
   click(frame.review.reject)
   assert(not pcall(execute, "chat_review", player, poll))
+  assert(player.position.x == 0 and player.position.y == 0)
   assert(not pcall(execute, "request_build_entities", player, batch, "another-batch"))
   assert(not frame.review.visible)
   assert(chat.answer(player, {request_id=turn, text="OK", failed=false}).accepted)
@@ -203,6 +222,16 @@ script.on_nth_tick(121, function()
   assert(result.complete and result.placed == 2 and player.get_item_count(name) == 0)
   assert(surface.count_entities_filtered{name=name} == 2 and ghost.valid and ghost.ghost_name == name)
   assert(surface.count_entities_filtered{name="entity-ghost"} == 1)
+  -- A blocked destination cannot turn into approval for a different jump.
+  local far = {confirm=true, auto_position=true, entities={
+    {name="transport-belt", x=10.5, y=-2.5}, {name="transport-belt", x=10.5, y=2.5}}}
+  local destination = blueprints.preflight(player, far)
+  assert(destination and player.position.x == 0)
+  local obstruction = surface.create_entity{name="stone-furnace", position=destination, force=player.force}
+  assert(obstruction and obstruction.valid)
+  local ok, message = pcall(blueprints.handle, "build_entities", player, far, {destination=destination})
+  assert(not ok and player.position.x == 0 and player.position.y == 0
+    and tostring(message):find("Work position changed", 1, true), tostring(message))
   log("Passed in-game Codex UI checks.")
   script.finish_test(true)
 end)

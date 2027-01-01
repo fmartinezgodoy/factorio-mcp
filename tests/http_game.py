@@ -63,13 +63,15 @@ def checks(port, token, lua, mode):
     tools = request("tools/list", {})["tools"]
     names = {t["name"] for t in tools}
     assert ("run_lua" in names) == lua
-    assert len(names) == {"advisor": 7, "architect": 9, "builder": 13}[mode] + int(lua)
+    assert len(names) == {"advisor": 8, "architect": 10, "builder": 15}[mode] + int(lua)
+    assert "inspect_crafting" in names and tool("inspect_crafting")["queue_size"] == 0
+    assert ("craft_items" in names) == (mode == "builder")
     assert ("remove_entities" in names) == (mode == "builder")
     assert ("build_entities" in names) == (mode == "builder")
     assert ("teleport" in names) == (mode == "builder")
     assert ("place_ghosts" in names) == (mode != "advisor")
     if not lua:
-        for forbidden in ("remove_entities", "teleport", "run_lua", "build_entity"):
+        for forbidden in ("craft_items", "remove_entities", "teleport", "run_lua", "build_entity"):
             request("tools/call", dict(name=forbidden, arguments={}), rpc_error=-32602)
         return
     assert tool("inspect_inventory")["position"]["x"] == 0
@@ -102,6 +104,31 @@ def checks(port, token, lua, mode):
     tool("remove_entities", entities=[row], confirm=False, reject=True)
     tool("remove_entities", entities=[row, row], confirm=True, reject=True)
     assert tool("remove_entities", entities=[row], confirm=True)["removed"] == 1
+    # An active emergency cooldown must neither prevent nor be reset by work.
+    far = [dict(name="transport-belt", x=-9.5, y=-8.5)]
+    dest = tool("preview_blueprint", entities=far)["work_position"]
+    placed = tool("build_entities", entities=far, auto_position=True, confirm=True)
+    assert placed["work_position"] == dest and placed["complete"]
+    tool("teleport", x=0, y=0, confirm=True, reject=True)
+    recipes = ["transport-belt", "iron-plate", "assembling-machine-1"]
+    stats = tool("inspect_crafting", recipes=recipes)["recipes"]
+    assert stats[0]["per_craft"] == 2 and stats[0]["craftable_items"] == 6, stats
+    assert stats[1]["reason"] and stats[2]["reason"]
+    order = [dict(recipe="transport-belt", count=3)]
+    tool("craft_items", items=order, confirm=False, reject=True)
+    tool("craft_items", items=order * 2, confirm=True, reject=True)
+    for recipe, count in (("transport-belt", 7), ("iron-plate", 1), ("assembling-machine-1", 1)):
+        tool("craft_items", items=[dict(recipe=recipe, count=count)], confirm=True, reject=True)
+    result = tool("craft_items", items=order, confirm=True)
+    assert result["complete"] and result["queued"][0]["count"] == 4, result
+    assert tool("inspect_crafting", wait_seconds=3)["queue_size"] == 0
+    inventory = {i["name"]: i["count"] for i in tool("inspect_inventory")["items"]}
+    assert inventory["iron-plate"] == 4 and inventory["transport-belt"] == 12, inventory
+    # Both recipes fit separately. The first reserves the plates needed by the second.
+    order = [dict(recipe="transport-belt", count=2), dict(recipe="iron-gear-wheel", count=1)]
+    partial = tool("craft_items", items=order, confirm=True)
+    assert not partial["complete"] and partial["failed_index"] == 2 and len(partial["queued"]) == 1, partial
+    assert tool("inspect_crafting", wait_seconds=3)["queue_size"] == 0
     assert tool("deliver_blueprint", entities=[dict(name="transport-belt", x=4.5, y=5.5)])["in_cursor"]
 
 
@@ -111,7 +138,11 @@ def main():
     udp = free_port(socket.SOCK_DGRAM)
     with tempfile.TemporaryDirectory() as temp:
         world = Path(temp)
-        game = launch(exe, world, token, udp, marker)
+        game = launch(exe, world, token, udp, marker, """
+script.on_nth_tick(47, function()
+  if game.tick == 47 then game.connected_players[1].insert{name="iron-plate", count=10} end
+end)
+""")
         try:
             for _ in range(900):
                 if (world / "script-output" / "ready").exists():

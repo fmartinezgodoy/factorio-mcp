@@ -29,13 +29,19 @@ El mismo atajo minimiza el panel al ícono y lo restaura en el último mensaje, 
 
 ### Aprobar un pedido
 
-Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, construir, desmontar estructuras, cancelar fantasmas, teletransportarte o evaluar Lua, el panel muestra la acción y sus parámetros. Si está minimizado, el ícono muestra un aviso. Abrilo con **⌘I**. Revisá la superficie, las posiciones, las orientaciones y las recetas o, para Lua, el código completo. Elegí **Aprobar** o **Rechazar** con el botón izquierdo. Escribir «sí» o pulsar Enter no alcanza. Una aprobación vale una sola vez para ese pedido. Los robots pueden empezar a construir apenas se colocan los fantasmas.
+Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, fabricar a mano, construir, desmontar estructuras, cancelar fantasmas, teletransportarte o evaluar Lua, el panel muestra la acción y sus parámetros. Si está minimizado, el ícono muestra un aviso. Abrilo con **⌘I**. Revisá la superficie, las posiciones, las orientaciones y las recetas o, para Lua, el código completo. Elegí **Aprobar** o **Rechazar** con el botón izquierdo. Escribir «sí» o pulsar Enter no alcanza. Una aprobación vale una sola vez para ese pedido. Los robots pueden empezar a construir apenas se colocan los fantasmas.
 
 El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, cambiás de personaje o superficie, o recargás la partida, el pedido puede vencer antes. El puente deja de esperar tras 55 segundos de reloj. Ante un error después de aprobar, inspeccioná el mundo antes de pedir otro intento.
 
-**Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Si no alcanza el inventario, hay obstáculos, el cursor está ocupado o alguna pieza queda fuera de alcance, el lote no empieza. Acercate al centro sin pisar una casilla necesaria o usá fantasmas para diseños más grandes.
+**Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Para empezar necesitás los materiales, el cursor vacío y espacio para colocar las piezas.
+
+**Posicionamiento para trabajar.** Si te falta alcance o estás parado sobre la obra, el agente puede incluir un TP en el lote de construcción o desmontaje. El mod busca un lugar libre y visible en la misma superficie desde donde puedas alcanzar todo el lote. El panel muestra el destino junto a las piezas. Si rechazás el pedido, te quedás donde estás. Si aceptás, se verifica otra vez el destino y quedás en la nueva posición después del trabajo. Tenés que estar a pie. Este TP funciona aunque se esté recargando el de emergencia y conserva el tiempo de recarga. Si no hay una posición común, dividí la obra por zonas o usá fantasmas.
 
 Si el motor rechaza una colocación durante la ejecución, el lote se detiene. Las piezas ya instaladas se conservan. Revisá `placed`, `complete`, `consumed` y, si corresponde, `failed_index` antes de preparar lo que falta.
+
+**Fabricación manual.** Probá con «Construí esta línea y fabricá a mano lo que falte». El agente puede pedirte una aprobación para agregar varias recetas a tu cola de fabricación. Después de fabricar, la construcción se aprueba por separado. Factorio reserva los ingredientes del inventario, agrega los pasos intermedios y usa el tiempo normal. Para tres cintas amarillas se ejecuta dos veces la receta y obtenés cuatro. Las placas que requieren un horno siguen necesitando fundición.
+
+Cada receta se comprueba por separado. Si varias compiten por los mismos materiales, el pedido puede detenerse a mitad de camino. Lo que ya entró en la cola sigue su curso. `complete` indica que todo entró en la cola. Para saber si terminó, consultá `inspect_crafting` y el inventario.
 
 **Reemplazar una instalación.** Podés pedir «Desmontá las perforadoras viejas, construí sobre los fantasmas de esta etapa y dejá los demás para después». El retiro y la construcción se aprueban por separado, una vez por lote. Para desmontar, andá a pie y dejá espacio en el inventario. El mod verifica la identidad de cada objetivo y el alcance antes de mostrar el pedido y al aprobar. Usa la acción de minado del personaje, incluso para las estructuras que colocaste vos. Revisá antes el contenido de las máquinas y vaciá los fluidos que quieras conservar. Cancelar un fantasma no devuelve materiales. Si Factorio interrumpe el retiro, lo ya desmontado se mantiene. Revisá `removed`, `complete` y `failed_index` antes de continuar.
 
@@ -53,9 +59,9 @@ La app de escritorio usa sus propios permisos y herramientas. Compartir el histo
 
 | Comando | Herramientas habilitadas en el servidor |
 | --- | --- |
-| `FACTORIO_MODE=advisor ./play` | Inspección, cálculo y previsualización |
+| `FACTORIO_MODE=advisor ./play` | Inspección de la partida y la cola manual, cálculo y previsualización |
 | `FACTORIO_MODE=architect ./play` | Lo anterior más entrega de planos y colocación de fantasmas |
-| `./play` | Modo `builder` por defecto. Suma construcción desde inventario, desmontaje, cancelación de fantasmas y TP de emergencia |
+| `./play` | Modo `builder` por defecto. Suma fabricación manual, construcción, desmontaje, cancelación de fantasmas, posicionamiento y TP de emergencia |
 | `FACTORIO_ALLOW_LUA=1 ./play` | Agrega Lua de lectura al modo elegido. Requiere además la opción del mod |
 
 Con `./play --chat` las herramientas sujetas a revisión llevan el prefijo `request_` y se ofrecen solo si el modo las permite. La CLI permite presentar esas solicitudes sin pedir otro diálogo en la terminal. El mod conserva los argumentos originales en memoria hasta el clic y vuelve a validar el mundo al ejecutar. Una versión anterior del mod rechazará las solicitudes.
@@ -67,16 +73,18 @@ Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directame
 | Herramienta | Argumentos y efecto |
 | --- | --- |
 | `inspect_inventory` | Posición, superficie, tick, objetos por calidad y cooldown restante |
+| `inspect_crafting` | `recipes` opcional con hasta 16 nombres. Muestra la cola del personaje, las unidades en cola sin contar intermedios (`queued_items`) y las que podrías fabricar ahora por receta (`craftable_items`). `wait_seconds` opcional de 0 a 15 para esperar a que se vacíe la cola |
+| `craft_items` | `confirm` y `items` con 1 a 16 entradas de `recipe` y `count` (de 1 a 1000 unidades de salida adicionales por receta). Admite recetas manuales desbloqueadas de un producto y cantidad fija. En el chat se llama `request_craft_items` |
 | `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales visibles con `unit_number` cuando existe. Los fantasmas tienen `name="entity-ghost"` y el nombre de la pieza en `ghost` |
 | `inspect_machine` | `x`, `y`. Estado, energía, inventarios, fluidos y receta según corresponda |
 | `research` | `recipe` o `technology` opcionales. Sin filtros devuelve progreso y opciones |
 | `production` | `item`. Producción y consumo por minuto en la superficie actual, calidad normal |
 | `plan_production` | `machine`, `recipe`, `product`, `per_second`. Capacidad teórica e insumos. Supone suministro continuo, sin módulos, bonus, combustible ni transporte |
-| `preview_blueprint` | `entities`. Valida el plano, cuenta los fantasmas compatibles en `existing_ghosts`, informa el alcance y las posiciones fuera de alcance con `build_distance`, `out_of_reach` y `first_out_of_reach`, calcula el costo y exporta una cadena si cabe en 4096 bytes |
+| `preview_blueprint` | `entities`. Valida el plano, cuenta los fantasmas compatibles en `existing_ghosts`, informa el alcance y las posiciones fuera de alcance con `build_distance`, `out_of_reach` y `first_out_of_reach`, indica si el personaje obstruye el plano con `player_blocking`, sugiere `work_position` cuando hace falta y es posible, calcula el costo y exporta una cadena si cabe en 4096 bytes |
 | `deliver_blueprint` | `entities`. Entrega el plano al cursor vacío |
 | `place_ghosts` | `entities`, `confirm`. Conserva los fantasmas compatibles (`existing_ghosts`) y coloca los faltantes (`placed`). Verificá `complete`. Los robots pueden empezar en el acto |
-| `remove_entities` | `confirm` y `entities` con 1 a 64 objetivos de tu equipo. Por cada uno enviá `unit_number`, `x`, `y`, `name` y `ghost` booleano. Para un fantasma usá `ghost=true` y copiá en `name` el valor de `ghost` de la inspección. En el chat se llama `request_remove_entities` |
-| `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. En el chat se llama `request_build_entities` |
+| `remove_entities` | `confirm` y `entities` con 1 a 64 objetivos de tu equipo. Por cada uno enviá `unit_number`, `x`, `y`, `name` y `ghost` booleano. Para un fantasma usá `ghost=true` y copiá en `name` el valor de `ghost` de la inspección. Con `auto_position=true` permite el TP si hace falta. En el chat se llama `request_remove_entities` |
+| `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. Con `auto_position=true` permite el TP si hace falta. En el chat se llama `request_build_entities` |
 | `build_entity` | Solo para clientes externos y terminal. `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del personaje, con cursor vacío |
 | `teleport` | `x`, `y`, `confirm`. Destino visible y libre en la misma superficie, fuera de vehículos. Cada salto exitoso inicia 108 000 ticks de espera guardados por jugador, 30 minutos a 60 ticks/s. La pausa detiene el reloj |
 | `run_lua` | `code`, `confirm`. Desactivada por defecto. Hasta 512 bytes y 100 tokens sobre copias de datos de jugador, inventario e investigación |
