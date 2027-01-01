@@ -24,8 +24,18 @@ El mismo atajo minimiza el panel al ícono y lo restaura con el borrador y la po
 
 - **Sesión por partida.** El primer envío crea un hilo independiente con `codex exec`. Cada nuevo mensaje lo retoma con `codex exec resume`. Se muestra la respuesta final. El proceso de Codex termina después de cada turno. El panel no refleja otras sesiones de la app de escritorio ni de la terminal.
 - **Historial.** El save contiene los últimos 12 mensajes y una clave de asociación. Las copias de un save ya vinculado comparten hilo en la misma Mac. La relación con el ID de Codex se guarda localmente en `threads/` junto a la clave de vinculación. El historial completo lo gestiona la CLI. Al compartir el save también compartís los mensajes visibles.
-- **Acceso.** Usá una CLI autenticada (`codex login status`). Los mensajes y los resultados consultados se envían a Codex con tu cuenta. Cada turno se ejecuta con configuración aislada, sin herramientas de shell ni apps y con el MCP local. Las acciones que requieran un diálogo de aprobación propio de la CLI pueden fallar en modo no interactivo. Para limitar el chat a consultas, ejecutá `FACTORIO_MODE=advisor ./play --chat`.
+- **Acceso.** Usá una CLI autenticada (`codex login status`). Los mensajes y los resultados consultados se envían a Codex con tu cuenta. Cada turno se ejecuta con configuración aislada, sin herramientas de shell ni apps y con el MCP local. Los pedidos de cambio se revisan dentro del juego. Para limitar el chat a consultas, ejecutá `FACTORIO_MODE=advisor ./play --chat`.
 - **Interrupciones.** Un turno vence después de cuatro minutos de ejecución de la CLI. Si recargás, se descarta el envío pendiente y el mod rechaza las acciones de ese turno. Revisá el estado del juego antes de pedir que se repita un cambio.
+
+### Aprobar un pedido
+
+Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, construir, teletransportarte o evaluar Lua, el panel muestra la acción y sus parámetros. Si está minimizado, el ícono muestra un aviso. Abrilo con **⌘I**. Revisá la superficie, las posiciones, las orientaciones y las recetas o, para Lua, el código completo. Elegí **Aprobar** o **Rechazar** con el botón izquierdo. Escribir «sí» o pulsar Enter no alcanza. Una aprobación vale una sola vez para ese pedido. Los robots pueden empezar a construir apenas se colocan los fantasmas.
+
+El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, cambiás de personaje o superficie, o recargás la partida, el pedido puede vencer antes. El puente deja de esperar tras 55 segundos de reloj. Ante un error después de aprobar, inspeccioná el mundo antes de pedir otro intento.
+
+### Dictado de Codex en Mac
+
+**Dictar ↗** abre [un cuadro nuevo de la app](https://learn.chatgpt.com/docs/reference/commands) mediante `codex://threads/new`. Seleccioná [Dictar](https://learn.chatgpt.com/docs/prompting), hablá y copiá la transcripción **sin enviarla en la app**. Volvé a Factorio, pegala con **⌘V**, revisala y pulsá **Enter**. La conversación sigue en el hilo de la partida. Este acceso requiere la app de escritorio con dictado habilitado. La interfaz disponible no devuelve la transcripción al mod automáticamente. El puente no usa el micrófono, modelos de voz locales ni acceso al portapapeles para esta función.
 
 ## Permisos
 
@@ -36,7 +46,9 @@ El mismo atajo minimiza el panel al ícono y lo restaura con el borrador y la po
 | `./play` | Modo `builder` por defecto. Suma construcción desde inventario y TP de emergencia |
 | `FACTORIO_ALLOW_LUA=1 ./play` | Agrega Lua de lectura al modo elegido. Requiere además la opción del mod |
 
-Las herramientas con `confirm` exigen el booleano `true`. Es una señal que envía el cliente MCP. El mod no muestra un diálogo de aprobación. Para restringir el acceso de un agente, elegí el modo adecuado antes de iniciar el proceso. No compartas la clave con programas ajenos. Quien tenga acceso directo a UDP y a la clave puede saltarse el catálogo HTTP. Las reglas del juego se comprueban también en Lua.
+Con `./play --chat` las cinco herramientas sujetas a revisión llevan el prefijo `request_` y se ofrecen solo si el modo las permite. La CLI permite presentar esas solicitudes sin pedir otro diálogo en la terminal. El mod conserva los argumentos originales en memoria hasta el clic y vuelve a validar el mundo al ejecutar. Una versión anterior del mod rechazará las solicitudes.
+
+Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directamente. La aprobación corresponde al cliente. Las herramientas con `confirm` exigen el booleano `true`. Para restringir el acceso de un agente, elegí el modo adecuado antes de iniciar el proceso. No compartas la clave con programas ajenos. Quien tenga acceso directo a UDP y a la clave puede saltarse el catálogo HTTP. Las reglas del juego se comprueban también en Lua.
 
 ## Herramientas
 

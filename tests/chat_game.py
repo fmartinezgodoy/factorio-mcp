@@ -17,6 +17,9 @@ from live_game import ROOT, launch
 
 # Drive the actual mod from its own test-only Lua context, never from production UDP.
 TURNS = """
+-- --test-scenario runs uncapped (thousands of ticks per wall second).
+local review = require("review")
+review.lifetime, review.heartbeat_limit = 90000, 45000
 local poll = chat.poll
 local step = 0
 function chat.poll(player, nonce)
@@ -31,12 +34,30 @@ function chat.poll(player, nonce)
   end
   return poll(player, nonce)
 end
+local decisions = 0
+script.on_nth_tick(17, function()
+  local player = game.connected_players[1]
+  local frame = player.gui.screen.copilot_panel
+  if not frame or not frame.review or not frame.review.visible then return end
+  decisions = decisions + 1
+  assert(decisions <= 2 and not frame.entry.visible)
+  assert(player.surface.count_entities_filtered{name="entity-ghost"} == 0)
+  local target = decisions == 1 and frame.review.reject or frame.review.approve
+  script.get_event_handler(defines.events.on_gui_click){
+    name=defines.events.on_gui_click, element=target, player_index=player.index,
+    button=defines.mouse_button_type.left}
+  assert(not frame.review.visible)
+end)
 script.on_nth_tick(61, function()
   if game.tick < 61 then return end
   local history = storage.copilot_chat.history
   if #history >= 2 and #history % 2 == 0 then
     assert(history[#history].text == "Respuesta " .. step)
-    if #history == 4 then script.finish_test(true) end
+    if #history == 4 then
+      assert(decisions == 2)
+      assert(game.connected_players[1].surface.count_entities_filtered{name="entity-ghost"} == 1)
+      script.finish_test(true)
+    end
   end
 end)
 """
@@ -50,9 +71,13 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if count == 1:
             item = dict(type="function_call", id="fc_local", namespace="mcp__factorio",
                         name="inspect_inventory", call_id="check", arguments="{}")
+        elif count in (2, 4):
+            args = dict(entities=[dict(name="transport-belt", x=6.5, y=1.5, direction=4)], confirm=True)
+            item = dict(type="function_call", id=f"fc_{count}", namespace="mcp__factorio",
+                        name="request_place_ghosts", call_id=f"proposal{count}", arguments=json.dumps(args))
         else:
             item = dict(type="message", id=f"msg_{count}", role="assistant",
-                        content=[dict(type="output_text", text=f"Respuesta {count-1}")])
+                        content=[dict(type="output_text", text=f"Respuesta {1 if count == 3 else 2}")])
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -93,9 +118,13 @@ def test(root, server):
     bridge = subprocess.Popen([ROOT / "play", "--chat"], env=env, start_new_session=True)
     try:
         assert game.wait(timeout=45) == 0, (root / "world/test.log").read_text()[-1200:]
-        assert len(server.calls) == 3
+        assert len(server.calls) == 5
         assert "transport-belt" in json.dumps(server.calls[1][-1])
-        history = json.dumps(server.calls[2])
+        declined = json.dumps(server.calls[2][-1])
+        assert "Player declined" in declined, declined[:500]
+        placed = json.dumps(server.calls[4][-1])
+        assert "placed" in placed and "complete" in placed, placed[:500]
+        history = json.dumps(server.calls[3])
         assert "Pregunta local 0" in history and "Pregunta local 1" in history
         assert len(list((root / "factorio-mcp/threads").glob("*.json"))) == 1
     finally:
@@ -113,4 +142,4 @@ if __name__ == "__main__":
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         test(Path(d), srv)
         srv.shutdown()
-    print("In-game widgets, MCP call and two Codex turns passed")
+    print("In-game widgets, rejection and approved placement across two Codex turns passed")

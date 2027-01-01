@@ -1,17 +1,18 @@
 namespace copilot
 
-pub fn catalog(mode: Mode, enable_lua: bool) -> mcp.Catalog fails { mcp.Error } {
+pub fn catalog(config: Config) -> mcp.Catalog fails { mcp.Error } {
     let tools: Vec<mcp.Tool> = []
     copilot.factory.infrastructure.register(mut tools)?
     copilot.inventory.infrastructure.register(mut tools)?
     copilot.production.infrastructure.register(mut tools)?
     copilot.research.infrastructure.register(mut tools)?
-    copilot.blueprints.infrastructure.register(mut tools, mode != .Advisor)?
-    if mode == .Builder {
+    copilot.blueprints.infrastructure.register(mut tools, config.mode != .Advisor)?
+    if config.mode == .Builder {
         copilot.construction.infrastructure.register(mut tools)?
         copilot.player.infrastructure.register(mut tools)?
     }
-    if enable_lua { copilot.lua.infrastructure.register(mut tools)? }
+    if config.enable_lua { copilot.lua.infrastructure.register(mut tools)? }
+    if !config.chat_dir.is_empty() { copilot.approval.infrastructure.configure(mut tools) }
     let guide = mcp.Resource {
         uri: copilot.blueprints.infrastructure.GUIDE_URI,
         name: "Factorio blueprint placement", mime_type: .Some("text/plain"),
@@ -54,9 +55,12 @@ pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, s
 {
     let session = mcp.Session.Config.new("factorio-mcp", "0.1.0")
     session.instructions = .Some("Use visible areas only. Preview before building. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
+    if !config.chat_dir.is_empty() {
+        session.instructions = .Some("Inspect and preview first. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
+    }
     let server = mcp.http.Server.new(mcp.http.Server.Config {
         session, max_message_bytes: 32768, max_sessions: 8, max_streams: 12,
-    }, catalog(config.mode, config.enable_lua)?)?
+    }, catalog(config)?)?
     let state = std.sync.Shared.new_mutex(move server)
     defer { std.sync.Shared.release_mutex(move state) }
     provide {
@@ -71,6 +75,7 @@ pub fn invoke(port: u16, token: str, turn: str, call: mcp.Tool.Call) -> str
     needs { std.sys.Net, std.sys.Clock, std.sys.Random }
 {
     provide {
+        copilot.approval.infrastructure.Game(port, token),
         copilot.infrastructure.Local(port, token, turn),
         copilot.factory.infrastructure.Factorio,
         copilot.inventory.infrastructure.Factorio,
@@ -81,7 +86,10 @@ pub fn invoke(port: u16, token: str, turn: str, call: mcp.Tool.Call) -> str
         copilot.player.infrastructure.Factorio,
         copilot.lua.infrastructure.Factorio,
     } {
-        dispatch(call.name, call.arguments_raw) ?? "ERROR: invalid arguments"
+        let name = if !turn.is_empty() && call.name.starts_with("request_") {
+            call.name[8..call.name.len()].clone()
+        } else { call.name.clone() }
+        dispatch(name, call.arguments_raw) ?? "ERROR: invalid arguments"
     }
 }
 
@@ -89,6 +97,7 @@ pub fn listen(config: Config)
     needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Process }
 {
     provide {
+        copilot.approval.infrastructure.Game(config.udp_port, config.token),
         copilot.infrastructure.Local(config.udp_port, config.token, ""),
         copilot.chat.infrastructure.Game,
         copilot.chat.infrastructure.Codex(config.chat_dir, config.http_port),

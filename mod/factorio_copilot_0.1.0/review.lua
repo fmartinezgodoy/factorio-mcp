@@ -1,0 +1,66 @@
+-- Intentionally volatile. Neither an approval nor the command survives loading a save.
+local M = {lifetime = 3000, heartbeat_limit = 300}
+local allowed = {deliver_blueprint=true, place_ghosts=true, build_entity=true, teleport=true, run_lua=true}
+
+local function describe(row)
+  local text = row.name .. "  (" .. row.x .. ", " .. row.y .. ")  " ..
+    ({[0]="↑", [4]="→", [8]="↓", [12]="←"})[row.direction or 0]
+  if row.recipe then text = text .. " · " .. row.recipe end
+  if row.belt_type then text = text .. " · " .. row.belt_type end
+  return text
+end
+
+function M.create(player, action, args, nonce)
+  if not allowed[action] or (action ~= "deliver_blueprint" and args.confirm ~= true) then
+    error("Invalid proposal", 0)
+  end
+  local rows = {}
+  if action == "run_lua" then
+    if not player.mod_settings["copilot-allow-lua"].value or type(args.code) ~= "string"
+        or #args.code > 512 then error("Read-only Lua is disabled or invalid", 0) end
+    rows[1] = args.code
+  elseif action == "teleport" then
+    rows[1] = "(" .. args.x .. ", " .. args.y .. ")"
+  elseif action == "build_entity" then
+    rows[1] = describe(args)
+  else
+    if not args.entities or #args.entities < 1 or #args.entities > 128 then error("Invalid plan", 0) end
+    for i, entity in ipairs(args.entities) do rows[i] = describe(entity) end
+  end
+  return {id=nonce, action=action, args=args, rows=rows, surface=player.surface,
+    character=player.character, force=player.force, started=game.tick, heartbeat=game.tick}
+end
+
+function M.current(review, player)
+  return player.character and player.character == review.character and player.surface == review.surface
+    and player.force == review.force and game.tick - review.started < M.lifetime
+    and game.tick - review.heartbeat < M.heartbeat_limit
+end
+
+function M.controls(frame)
+  if frame.review then return end
+  local bar = frame.add{type="flow", name="review", direction="horizontal"}
+  bar.add{type="button", name="reject", caption={"copilot-chat.reject"}, style="red_back_button"}
+  bar.add{type="button", name="approve", caption={"copilot-chat.approve"}, style="confirm_button"}
+  bar.visible = false
+end
+
+function M.display(frame, review, paragraph)
+  local list = frame.transcript
+  frame.review.visible = review ~= nil and review.decision == nil
+  frame.entry.visible = not frame.review.visible
+  if not frame.review.visible then return false end
+  frame.review.approve.tags = {review_id=review.id}
+  frame.review.reject.tags = {review_id=review.id}
+  local title = list.add{type="label", style="bold_label",
+    caption={"copilot-chat." .. review.action, #review.rows}}
+  title.style.font_color = {1, 0.80, 0.47}
+  title.style.maximal_width = 338
+  title.style.single_line = false
+  paragraph(list, review.surface.name)
+  for _, text in ipairs(review.rows) do paragraph(list, text) end
+  list.scroll_to_top()
+  return true
+end
+
+return M

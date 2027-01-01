@@ -16,6 +16,8 @@ Para agregar un recurso creá una vertical al lado de `production/`. Para amplia
 
 La vertical `chat/` es una excepción de transporte. El panel de Factorio inicia el turno y recibe la respuesta por UDP. Su adaptador `infrastructure/codex.blood` usa la CLI por stdin y guarda la asociación local. No expongas el envío de mensajes como una herramienta MCP ni permitas que el save decida el ID de un hilo de Codex. Cada llamada al juego desde el chat debe llevar el identificador del turno activo.
 
+La vertical `approval/` gestiona las solicitudes interactivas del chat. En el panel, pedí cada autorización usando la herramienta `request_*` correspondiente, con `confirm=true` cuando el esquema lo requiera. El clic en el juego es la aprobación explícita. Ante rechazo o vencimiento, detenete. Mantené las acciones originales fuera del catálogo de chat y limitá las excepciones de aprobación de CLI a las solicitudes. El mod debe asociar la decisión al turno y a los argumentos mostrados y consumirla una sola vez. Conservá el dictado en la app de Codex y la revisión del texto por el jugador.
+
 ## Invariantes y pruebas
 
 - Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.

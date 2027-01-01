@@ -1,0 +1,44 @@
+namespace copilot.approval.application
+
+/// Never submit twice. The mod binds the proposal to the original arguments and
+/// consumes the decision once, on the next poll for this particular turn.
+pub fn request(action: str, tagged: str, turn: str) -> str
+    needs { copilot.approval.domain.Review, std.sys.Clock }
+{
+    if !copilot.approval.domain.ACTIONS.contains(action) || !copilot.chat.domain.valid_key(turn) {
+        return "ERROR: unsupported proposal"
+    }
+    let reply = copilot.approval.domain.Review.propose(action, tagged)
+    if reply.starts_with("ERROR:") { return reply }
+    let id = std.json.Cursor.new(reply).str_or("review_id", "") ?? ""
+    if !copilot.chat.domain.valid_key(id) { return "ERROR: invalid proposal ID" }
+    let timer = std.time.Timer.start()
+    while timer.elapsed_ms() < 55000 {
+        std.sys.Clock.sleep(std.time.millis(350))
+        let result = copilot.approval.domain.Review.poll(turn, id)
+        if !(std.json.Cursor.new(result).bool_or("awaiting_player", false) ?? false) {
+            return result
+        }
+    }
+    "ERROR: approval timed out. Do not retry. Check the game state."
+}
+
+priv layer InvalidId: copilot.approval.domain.Review {
+    fn propose(action: str, tagged: str) -> str {
+        assert action == "teleport"
+        r#"{"review_id":"malformed"}"#
+    }
+    fn poll(turn: str, proposal: str) -> str {
+        assert false
+        ""
+    }
+}
+
+test "never poll an unknown proposal or accept a malformed turn" {
+    provide { InvalidId, std.sys.Host } {
+        let turn = "0123456789abcdef0123456789abcdef"
+        assert request("inspect_area", "{}", turn) == "ERROR: unsupported proposal"
+        assert request("teleport", "{}", "") == "ERROR: unsupported proposal"
+        assert request("teleport", "{}", turn) == "ERROR: invalid proposal ID"
+    }
+}

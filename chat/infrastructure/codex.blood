@@ -89,12 +89,20 @@ pub layer Codex(directory: str, port: u16): copilot.chat.domain.Sessions
             "-c", "mcp_servers.factorio.bearer_token_env_var=\"FACTORIO_TOKEN\"",
             "-c", "mcp_servers.factorio.http_headers={X-Factorio-Turn=\"$turn\"}",
         ]
+        // Only the proposal endpoints can run non-interactively. They cannot
+        // authorize their own execution, and are absent from terminal sessions.
+        cmd.args.push("-c")
+        cmd.args.push("mcp_servers.factorio.tool_timeout_sec=80")
+        for action in copilot.approval.domain.ACTIONS {
+            cmd.args.push("-c")
+            cmd.args.push("mcp_servers.factorio.tools.request_${action}.approval_mode=\"approve\"")
+        }
         if !thread.is_empty() {
             cmd.args.push("resume")
             cmd.args.push(thread.clone())
         }
         cmd.args.push("-")
-        let prompt = "Estás en el panel de Factorio. Respondé breve, en texto plano y en el idioma del jugador. Solo usá herramientas de factorio. Pedí confirmación antes de cada cambio, TP o Lua. Mensaje del jugador:\n"
+        let prompt = "Estás en el panel de Factorio. Respondé breve, en texto plano y en el idioma del jugador. Solo usá herramientas de factorio. Inspeccioná y previsualizá antes de construir. Para cada cambio, TP o Lua pedido usá request_* con confirm=true si corresponde. Esa herramienta solicita aprobación con botones en el juego. Solo el clic autoriza. No repitas acciones rechazadas o interrumpidas. Mensaje del jugador:\n"
         prompt.push(message.prompt)
         invoke(cmd, prompt)
     }

@@ -10,12 +10,7 @@ local blueprint_actions = {
 }
 local mutations = {teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true}
 
-local function execute(action, player, args, nonce)
-  if args.copilot_turn ~= nil and not chat.matches(args.copilot_turn) then
-    error("Inactive Codex turn. Return to the associated game.", 0)
-  end
-  if action == "chat_poll" then return chat.poll(player, nonce) end
-  if action == "chat_answer" then return chat.answer(player, args) end
+local function perform(action, player, args)
   if not player.character or player.controller_type ~= defines.controllers.character then
     error("Return to your character to use the copilot.", 0)
   end
@@ -24,6 +19,23 @@ local function execute(action, player, args, nonce)
   if action == "run_lua" then return expressions.run(player, args) end
   if blueprint_actions[action] then return blueprints.handle(action, player, args) end
   error("Unsupported action.", 0)
+end
+
+local function execute(action, player, args, nonce)
+  if args.copilot_turn ~= nil and not chat.matches(args.copilot_turn) then
+    error("Inactive Codex turn. Return to the associated game.", 0)
+  end
+  if action == "chat_poll" then return chat.poll(player, nonce) end
+  if action == "chat_dictation_failed" then return chat.dictation_failed(player) end
+  if action == "chat_answer" then return chat.answer(player, args) end
+  if action:sub(1, 8) == "request_" then
+    return chat.propose(player, action:sub(9), args, nonce)
+  end
+  if action == "chat_review" then return chat.review(player, args, perform) end
+  if args.copilot_turn and (mutations[action] or action == "run_lua") then
+    error("Chat actions require in-game approval.", 0)
+  end
+  return perform(action, player, args)
 end
 
 local function encode(id, ok, value)

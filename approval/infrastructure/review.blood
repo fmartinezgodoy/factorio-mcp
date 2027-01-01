@@ -1,0 +1,25 @@
+namespace copilot.approval.infrastructure
+
+/// Use distinct wire actions so a mod without the review UI cannot execute a request.
+pub layer Game(port: u16, token: str): copilot.approval.domain.Review
+    needs { std.sys.Net, std.sys.Clock, std.sys.Random }
+{
+    fn propose(action: str, tagged: str) -> str {
+        copilot.infrastructure.exchange(port, token, "request_$action", tagged)
+    }
+    fn poll(turn: str, proposal: str) -> str {
+        let args = "{\"copilot_turn\":\"$turn\",\"review_id\":\"$proposal\"}"
+        copilot.infrastructure.exchange(port, token, "chat_review", args)
+    }
+}
+
+pub fn configure(mut tools: Vec<mcp.Tool>) {
+    for i in 0..tools.len() {
+        let action = tools[i].name.clone()
+        if copilot.approval.domain.ACTIONS.contains(action) {
+            tools[i].name = "request_$action"
+            let details = tools[i].description.clone() ?? ""
+            tools[i].description = .Some("Request a single in-game decision. Only a player click authorizes execution. $details")
+        }
+    }
+}

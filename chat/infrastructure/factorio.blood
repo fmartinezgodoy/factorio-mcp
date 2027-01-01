@@ -16,10 +16,27 @@ priv fn encode(answer: copilot.chat.domain.Answer) -> str {
     }
 }
 
-pub layer Game: copilot.chat.domain.Panel needs { copilot.infrastructure.Bridge } {
+// Only a fixed deep link can leave the bridge. No prompt, token, microphone
+// recording or clipboard contents are passed between applications.
+priv fn composer() -> bool needs { std.sys.Process } {
+    let cmd = std.sys.command("/usr/bin/open")
+    cmd.args = ["codex://threads/new"]
+    cmd.timeout_ns = 3_000_000_000
+    cmd.env = .Some(["PATH=/usr/bin:/bin"])
+    let result: Option<std.sys.Output> = try std.sys.Process.run(cmd)
+    result.is_some()
+}
+
+pub layer Game: copilot.chat.domain.Panel needs { copilot.infrastructure.Bridge, std.sys.Process } {
     fn poll() -> Option<copilot.chat.domain.Message> {
         let raw = copilot.infrastructure.Bridge.call("chat_poll", "{}")
         let doc = std.json.Cursor.new(raw)
+        if doc.bool_or("dictate", false) ?? false {
+            if !composer() {
+                let _ = copilot.infrastructure.Bridge.call("chat_dictation_failed", "{}")
+            }
+            return .None
+        }
         if !(doc.bool_or("ready", false) ?? false) { return .None }
         try std.json.decode<copilot.chat.domain.Message>(raw)
     }

@@ -4,13 +4,16 @@ pub service Bridge {
     fn call(action: str, args: str) -> str
 }
 
-pub layer Local(port: u16, token: str, turn: str): Bridge needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+pub layer Local(port: u16, token: str, turn: str): Bridge needs { std.sys.Net, std.sys.Clock, std.sys.Random, copilot.approval.domain.Review } {
     fn call(action: str, args: str) -> str {
         if turn.is_empty() { return exchange(port, token, action, args) }
         // Only typed adapters produce args. Insert the server-owned ID, never a model argument.
         let tagged = "{\"copilot_turn\":\"$turn\""
         if args.len() > 2 { tagged.push(",") }
         tagged.push(args[1..args.len()])
+        if copilot.approval.domain.ACTIONS.contains(action) {
+            return copilot.approval.application.request(action, tagged, turn)
+        }
         exchange(port, token, action, tagged)
     }
 }

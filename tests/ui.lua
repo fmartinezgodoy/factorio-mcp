@@ -1,3 +1,4 @@
+local limits = require("review")
 -- Test only on a temporary mod copy in an isolated --test-scenario.
 -- Append this file to the copy's control.lua, after require("chat").
 -- Simulate a save with the original top-left button and an unread reply.
@@ -14,7 +15,8 @@ script.on_nth_tick(121, function()
   local player = game.connected_players[1]
   local function click(element, name)
     name = name or defines.events.on_gui_click
-    script.get_event_handler(name){name = name, element = element, player_index = player.index}
+    script.get_event_handler(name){name = name, element = element, player_index = player.index,
+      button = defines.mouse_button_type.left}
   end
   local icon = player.gui.screen.copilot_toggle
   assert(icon and icon.number == 1 and not player.gui.top.copilot_toggle)
@@ -69,6 +71,50 @@ script.on_nth_tick(121, function()
   assert(#frame.transcript.children == 4 and frame.entry.send.enabled)
   assert(frame.transcript.children[4].style.rich_text_setting == defines.rich_text_setting.disabled)
   assert(not player.gui.screen.copilot_toggle.number)
+  -- Dictation only emits a single launch event. Never send a draft or submit it.
+  frame.entry.prompt.text = "draft"
+  click(frame.entry.dictate)
+  local launch = chat.poll(player, "dictation")
+  assert(launch.dictate and not launch.ready and not launch.prompt)
+  assert(not chat.poll(player, "dictation").dictate and frame.entry.prompt.text == "draft")
+  assert(chat.dictation_failed(player).accepted)
+  assert(frame.status.caption[1] == "copilot-chat.dictation_failed")
+
+  frame.entry.prompt.text = "request"
+  click(frame.entry.send)
+  local turn = chat.poll(player, "review-turn").request_id
+  local params = {copilot_turn=turn, confirm=true, x=2, y=3}
+  assert(not pcall(execute, "teleport", player, params, "direct"))
+  assert(not pcall(execute, "request_teleport", player, {confirm=true}, "missing-turn"))
+  shortcut(input)
+  local proposal = execute("request_teleport", player, params, "proposal-1")
+  assert(proposal.review_id == "proposal-1" and icon.number == 1 and not frame.visible)
+  local poll = {copilot_turn=turn, review_id=proposal.review_id}
+  assert(not pcall(execute, "chat_review", player, {copilot_turn=turn, review_id="other"}))
+  assert(not pcall(execute, "request_teleport", player, params, "second"))
+  assert(execute("chat_review", player, poll).awaiting_player)
+  shortcut(input)
+  assert(frame.review.visible and not frame.entry.visible)
+  click(frame.review.reject)
+  assert(not pcall(execute, "chat_review", player, poll))
+  assert(not pcall(execute, "chat_review", player, poll))
+  assert(player.position.x == 0)
+  -- Exercise the expiration branch without waiting 50 seconds.
+  execute("request_teleport", player, params, "expired")
+  poll.review_id = "expired"
+  limits.lifetime = 0
+  click(frame.review.approve)
+  assert(not pcall(execute, "chat_review", player, poll))
+  limits.lifetime = 3000
+  assert(not frame.review.visible and player.position.x == 0)
+  execute("request_run_lua", player, {copilot_turn=turn, code="return 7", confirm=true}, "lua")
+  poll.review_id = "lua"
+  click(frame.review.approve)
+  poll.code = "return 9"
+  assert(execute("chat_review", player, poll).value == 7)
+  assert(not pcall(execute, "chat_review", player, poll))
+  assert(chat.answer(player, {request_id=turn, text="OK", failed=false}).accepted)
+
   for i = 1, 8 do
     frame.entry.prompt.text = "Next"
     click(frame.entry.send)
