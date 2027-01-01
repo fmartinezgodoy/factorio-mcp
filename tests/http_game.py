@@ -63,12 +63,13 @@ def checks(port, token, lua, mode):
     tools = request("tools/list", {})["tools"]
     names = {t["name"] for t in tools}
     assert ("run_lua" in names) == lua
-    assert len(names) == {"advisor": 7, "architect": 9, "builder": 12}[mode] + int(lua)
+    assert len(names) == {"advisor": 7, "architect": 9, "builder": 13}[mode] + int(lua)
+    assert ("remove_entities" in names) == (mode == "builder")
     assert ("build_entities" in names) == (mode == "builder")
     assert ("teleport" in names) == (mode == "builder")
     assert ("place_ghosts" in names) == (mode != "advisor")
     if not lua:
-        for forbidden in ("teleport", "run_lua", "build_entity"):
+        for forbidden in ("remove_entities", "teleport", "run_lua", "build_entity"):
             request("tools/call", dict(name=forbidden, arguments={}), rpc_error=-32602)
         return
     assert tool("inspect_inventory")["position"]["x"] == 0
@@ -95,6 +96,12 @@ def checks(port, token, lua, mode):
     assert tool("preview_blueprint", entities=plan)["items"]["transport-belt"] == 2
     tool("place_ghosts", entities=plan, confirm=False, reject=True)
     assert tool("place_ghosts", entities=plan, confirm=True)["placed"] == 2
+    assert tool("build_entity", **plan[0], confirm=True)["consumed"] == "transport-belt"
+    target = tool("inspect_machine", x=1, y=1)
+    row = dict(name=target["name"], x=1, y=1, ghost=False, unit_number=target["unit_number"])
+    tool("remove_entities", entities=[row], confirm=False, reject=True)
+    tool("remove_entities", entities=[row, row], confirm=True, reject=True)
+    assert tool("remove_entities", entities=[row], confirm=True)["removed"] == 1
     assert tool("deliver_blueprint", entities=[dict(name="transport-belt", x=4.5, y=5.5)])["in_cursor"]
 
 

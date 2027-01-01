@@ -9,6 +9,7 @@ local function summary(entity)
     name = entity.name, x = pos.x, y = pos.y, direction = entity.direction,
     status = statuses[entity.status]
   }
+  if entity.unit_number then data.unit_number = entity.unit_number end
   if entity.type == "resource" then data.amount = entity.amount end
   if entity.type == "entity-ghost" then data.ghost = entity.ghost_name end
   return data

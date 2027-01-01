@@ -29,13 +29,17 @@ El mismo atajo minimiza el panel al ícono y lo restaura en el último mensaje, 
 
 ### Aprobar un pedido
 
-Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, construir, teletransportarte o evaluar Lua, el panel muestra la acción y sus parámetros. Si está minimizado, el ícono muestra un aviso. Abrilo con **⌘I**. Revisá la superficie, las posiciones, las orientaciones y las recetas o, para Lua, el código completo. Elegí **Aprobar** o **Rechazar** con el botón izquierdo. Escribir «sí» o pulsar Enter no alcanza. Una aprobación vale una sola vez para ese pedido. Los robots pueden empezar a construir apenas se colocan los fantasmas.
+Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, construir, desmontar estructuras, cancelar fantasmas, teletransportarte o evaluar Lua, el panel muestra la acción y sus parámetros. Si está minimizado, el ícono muestra un aviso. Abrilo con **⌘I**. Revisá la superficie, las posiciones, las orientaciones y las recetas o, para Lua, el código completo. Elegí **Aprobar** o **Rechazar** con el botón izquierdo. Escribir «sí» o pulsar Enter no alcanza. Una aprobación vale una sola vez para ese pedido. Los robots pueden empezar a construir apenas se colocan los fantasmas.
 
 El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, cambiás de personaje o superficie, o recargás la partida, el pedido puede vencer antes. El puente deja de esperar tras 55 segundos de reloj. Ante un error después de aprobar, inspeccioná el mundo antes de pedir otro intento.
 
 **Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Si no alcanza el inventario, hay obstáculos, el cursor está ocupado o alguna pieza queda fuera de alcance, el lote no empieza. Acercate al centro sin pisar una casilla necesaria o usá fantasmas para diseños más grandes.
 
 Si el motor rechaza una colocación durante la ejecución, el lote se detiene. Las piezas ya instaladas se conservan. Revisá `placed`, `complete`, `consumed` y, si corresponde, `failed_index` antes de preparar lo que falta.
+
+**Reemplazar una instalación.** Podés pedir «Desmontá las perforadoras viejas, construí sobre los fantasmas de esta etapa y dejá los demás para después». El retiro y la construcción se aprueban por separado, una vez por lote. Para desmontar, andá a pie y dejá espacio en el inventario. El mod verifica la identidad de cada objetivo y el alcance antes de mostrar el pedido y al aprobar. Usa la acción de minado del personaje, incluso para las estructuras que colocaste vos. Revisá antes el contenido de las máquinas y vaciá los fluidos que quieras conservar. Cancelar un fantasma no devuelve materiales. Si Factorio interrumpe el retiro, lo ya desmontado se mantiene. Revisá `removed`, `complete` y `failed_index` antes de continuar.
+
+Podés construir directamente sobre un fantasma de tu equipo si coinciden el nombre, el centro, la orientación y la calidad normal. Se consume la pieza del inventario. Para cambiar de pieza u orientación, cancelá primero el fantasma incompatible. Los planos con receta explícita y las cintas subterráneas requieren una ubicación libre.
 
 ### Escribir desde Codex en Mac
 
@@ -51,10 +55,10 @@ La app de escritorio usa sus propios permisos y herramientas. Compartir el histo
 | --- | --- |
 | `FACTORIO_MODE=advisor ./play` | Inspección, cálculo y previsualización |
 | `FACTORIO_MODE=architect ./play` | Lo anterior más entrega de planos y colocación de fantasmas |
-| `./play` | Modo `builder` por defecto. Suma construcción desde inventario y TP de emergencia |
+| `./play` | Modo `builder` por defecto. Suma construcción desde inventario, desmontaje, cancelación de fantasmas y TP de emergencia |
 | `FACTORIO_ALLOW_LUA=1 ./play` | Agrega Lua de lectura al modo elegido. Requiere además la opción del mod |
 
-Con `./play --chat` las cinco herramientas sujetas a revisión llevan el prefijo `request_` y se ofrecen solo si el modo las permite. La CLI permite presentar esas solicitudes sin pedir otro diálogo en la terminal. El mod conserva los argumentos originales en memoria hasta el clic y vuelve a validar el mundo al ejecutar. Una versión anterior del mod rechazará las solicitudes.
+Con `./play --chat` las herramientas sujetas a revisión llevan el prefijo `request_` y se ofrecen solo si el modo las permite. La CLI permite presentar esas solicitudes sin pedir otro diálogo en la terminal. El mod conserva los argumentos originales en memoria hasta el clic y vuelve a validar el mundo al ejecutar. Una versión anterior del mod rechazará las solicitudes.
 
 Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directamente. La aprobación corresponde al cliente. Las herramientas con `confirm` exigen el booleano `true`. Para restringir el acceso de un agente, elegí el modo adecuado antes de iniciar el proceso. No compartas la clave con programas ajenos. Quien tenga acceso directo a UDP y a la clave puede saltarse el catálogo HTTP. Las reglas del juego se comprueban también en Lua.
 
@@ -63,14 +67,15 @@ Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directame
 | Herramienta | Argumentos y efecto |
 | --- | --- |
 | `inspect_inventory` | Posición, superficie, tick, objetos por calidad y cooldown restante |
-| `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales visibles |
+| `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales visibles con `unit_number` cuando existe. Los fantasmas tienen `name="entity-ghost"` y el nombre de la pieza en `ghost` |
 | `inspect_machine` | `x`, `y`. Estado, energía, inventarios, fluidos y receta según corresponda |
 | `research` | `recipe` o `technology` opcionales. Sin filtros devuelve progreso y opciones |
 | `production` | `item`. Producción y consumo por minuto en la superficie actual, calidad normal |
 | `plan_production` | `machine`, `recipe`, `product`, `per_second`. Capacidad teórica e insumos. Supone suministro continuo, sin módulos, bonus, combustible ni transporte |
-| `preview_blueprint` | `entities`. Valida el plano, informa el alcance y las posiciones fuera de alcance con `build_distance`, `out_of_reach` y `first_out_of_reach`, calcula el costo y exporta una cadena si cabe en 4096 bytes |
+| `preview_blueprint` | `entities`. Valida el plano, cuenta los fantasmas compatibles en `existing_ghosts`, informa el alcance y las posiciones fuera de alcance con `build_distance`, `out_of_reach` y `first_out_of_reach`, calcula el costo y exporta una cadena si cabe en 4096 bytes |
 | `deliver_blueprint` | `entities`. Entrega el plano al cursor vacío |
-| `place_ghosts` | `entities`, `confirm`. Los robots pueden empezar en el acto. Verificá `placed` y `complete` |
+| `place_ghosts` | `entities`, `confirm`. Conserva los fantasmas compatibles (`existing_ghosts`) y coloca los faltantes (`placed`). Verificá `complete`. Los robots pueden empezar en el acto |
+| `remove_entities` | `confirm` y `entities` con 1 a 64 objetivos de tu equipo. Por cada uno enviá `unit_number`, `x`, `y`, `name` y `ghost` booleano. Para un fantasma usá `ghost=true` y copiá en `name` el valor de `ghost` de la inspección. En el chat se llama `request_remove_entities` |
 | `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. En el chat se llama `request_build_entities` |
 | `build_entity` | Solo para clientes externos y terminal. `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del personaje, con cursor vacío |
 | `teleport` | `x`, `y`, `confirm`. Destino visible y libre en la misma superficie, fuera de vehículos. Cada salto exitoso inicia 108 000 ticks de espera guardados por jugador, 30 minutos a 60 ticks/s. La pausa detiene el reloj |

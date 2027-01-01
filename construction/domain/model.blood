@@ -25,7 +25,24 @@ pub struct Batch {
     pub confirm: bool
 }
 
+/// An explicit inspect_area result. Names refer to the inner building for ghosts.
+@derive(std.Json)
+pub struct Target {
+    pub unit_number: u64
+    pub name: str
+    pub x: f64
+    pub y: f64
+    pub ghost: bool
+}
+
+@derive(std.Json)
+pub struct Removal {
+    pub entities: Vec<Target>
+    pub confirm: bool
+}
+
 pub service Port {
+    fn remove_entities(q: Removal) -> str
     fn build_entities(q: Batch) -> str
     fn build_entity(q: Building) -> str
 }

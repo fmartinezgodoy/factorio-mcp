@@ -43,6 +43,7 @@ pub fn dispatch(name: str, raw: str) -> str
         "preview_blueprint" => copilot.blueprints.infrastructure.preview_blueprint(raw)?,
         "deliver_blueprint" => copilot.blueprints.infrastructure.deliver_blueprint(raw)?,
         "place_ghosts" => copilot.blueprints.infrastructure.place_ghosts(raw)?,
+        "remove_entities" => copilot.construction.infrastructure.remove_entities(raw)?,
         "build_entities" => copilot.construction.infrastructure.build_entities(raw)?,
         "build_entity" => copilot.construction.infrastructure.build_entity(raw)?,
         "teleport" => copilot.player.infrastructure.teleport(raw)?,

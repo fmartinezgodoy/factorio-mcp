@@ -1,5 +1,30 @@
 namespace copilot.construction.application
 
+priv fn valid_removal(q: copilot.construction.domain.Removal) -> bool {
+    if !q.confirm || q.entities.is_empty() || q.entities.len() > 64 { return false }
+    let seen = std.Set.new<u64>()
+    for piece in q.entities {
+        if piece.unit_number == 0 || !seen.insert(piece.unit_number) ||
+            !copilot.valid_name(piece.name) || !copilot.in_bounds(piece.x, piece.y) { return false }
+    }
+    true
+}
+
+pub fn remove_entities(q: copilot.construction.domain.Removal) -> str needs { copilot.construction.domain.Port } {
+    if !valid_removal(q) { return "ERROR: confirm 1-64 distinct inspected structures or ghosts" }
+    copilot.construction.domain.Port.remove_entities(q)
+}
+
+test "dismantling requires distinct inspected targets and confirmation" {
+    let target = copilot.construction.domain.Target { name: "stone-furnace", x: 1.0, y: 1.0, ghost: false, unit_number: 12 }
+    let q = copilot.construction.domain.Removal { entities: [target.clone()], confirm: false }
+    assert !valid_removal(q)
+    q.confirm = true
+    assert valid_removal(q)
+    q.entities.push(move target)
+    assert !valid_removal(q)
+}
+
 priv fn validate(batch: copilot.construction.domain.Batch) -> bool {
     if !batch.confirm || batch.entities.is_empty() || batch.entities.len() > 128 { return false }
     for piece in batch.entities {

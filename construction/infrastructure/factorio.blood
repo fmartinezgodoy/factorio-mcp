@@ -1,6 +1,10 @@
 namespace copilot.construction.infrastructure
 
 pub layer Factorio: copilot.construction.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn remove_entities(q: copilot.construction.domain.Removal) -> str {
+        copilot.infrastructure.Bridge.call("remove_entities", std.json.encode(q))
+    }
+
     fn build_entities(q: copilot.construction.domain.Batch) -> str {
         copilot.infrastructure.Bridge.call("build_entities", std.json.encode(q))
     }

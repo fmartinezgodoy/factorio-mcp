@@ -128,6 +128,21 @@ script.on_nth_tick(121, function()
   poll.code = "return 9"
   assert(execute("chat_review", player, poll).value == 7)
   assert(not pcall(execute, "chat_review", player, poll))
+  local placed = blueprints.handle("build_entity", player, {name="stone-furnace", x=2, y=-2, confirm=true})
+  local furnace = player.surface.find_entity(placed.built, placed.position)
+  local remove = {copilot_turn=turn, confirm=true, entities={{unit_number=furnace.unit_number,
+    name=furnace.name, ghost=false, x=2, y=-2}}}
+  assert(not pcall(execute, "remove_entities", player, remove, "bypass"))
+  execute("request_remove_entities", player, remove, "review-removal")
+  assert(frame.review.visible and frame.transcript.children[4].caption[1] == "copilot-chat.mine_structure")
+  poll.review_id = "review-removal"
+  click(frame.review.reject)
+  assert(not pcall(execute, "chat_review", player, poll) and furnace.valid)
+  execute("request_remove_entities", player, remove, "approved-removal")
+  poll.review_id = "approved-removal"
+  click(frame.review.approve)
+  assert(execute("chat_review", player, poll).removed == 1 and not furnace.valid)
+  assert(not pcall(execute, "chat_review", player, poll))
   local batch = {copilot_turn=turn, confirm=true, entities={{name="transport-belt",x=2.5,y=0.5}}}
   assert(not pcall(execute, "build_entities", player, batch, "direct-batch"))
   assert(not pcall(execute, "request_build_entity", player, params, "legacy"))
@@ -160,6 +175,34 @@ script.on_nth_tick(121, function()
   shortcut(input)
   assert(player.gui.screen.copilot_panel.entry.prompt.text == "draft")
   chat.toggle(player)
+  -- A player-built burner drill, then an electric row on a real resource patch.
+  -- Only the temporary test world supplies resources, items and research.
+  local surface = player.surface
+  for x=-6, -1 do
+    for y=-5, 5 do surface.create_entity{name="coal", position={x+0.5,y+0.5}, amount=500} end
+  end
+  local old = "burner-mining-drill"
+  player.cursor_stack.set_stack{name=old, count=1}
+  player.build_from_cursor{position={-3,1}, direction=4, build_mode=defines.build_mode.normal}
+  assert(player.clear_cursor())
+  local drill = surface.find_entity(old, {-3,1})
+  assert(drill and drill.last_user == player)
+  local order = {confirm=true, entities={{name=old, x=-3, y=1, ghost=false, unit_number=drill.unit_number}}}
+  assert(removal.run(player, order).structures == 1 and player.get_item_count(old) == 1)
+  local name = "electric-mining-drill"
+  player.force.recipes[name].enabled = true
+  assert(player.insert{name=name, count=2} == 2)
+  local row = {}
+  for _,y in ipairs({-3.5,-0.5,2.5}) do row[#row+1] = {name=name, x=-3.5, y=y, direction=4} end
+  assert(blueprints.handle("place_ghosts", player, {confirm=true, entities=row}).placed == 3)
+  local ghost = surface.find_entity("entity-ghost", {-3.5,2.5})
+  assert(blueprints.handle("preview_blueprint", player, {entities=row}).existing_ghosts == 3)
+  assert(not pcall(blueprints.handle, "build_entities", player, {confirm=true, entities=row}))
+  assert(player.get_item_count(name) == 2 and surface.count_entities_filtered{name="entity-ghost"} == 3)
+  local result = blueprints.handle("build_entities", player, {confirm=true, entities={row[1],row[2]}})
+  assert(result.complete and result.placed == 2 and player.get_item_count(name) == 0)
+  assert(surface.count_entities_filtered{name=name} == 2 and ghost.valid and ghost.ghost_name == name)
+  assert(surface.count_entities_filtered{name="entity-ghost"} == 1)
   log("Passed in-game Codex UI checks.")
   script.finish_test(true)
 end)

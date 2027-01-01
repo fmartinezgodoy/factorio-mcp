@@ -64,11 +64,23 @@ local function claim_footprint(player, plan, e, proto)
       plan.tiles[tx][ty] = true
     end
   end
-  -- Even a normal paste can reconfigure an existing machine or ghost.
+  -- Only a matching friendly ghost may share the target footprint.
   -- Manual checks also require resources under drills, unlike script builds.
   local area = {{x + 0.01, y + 0.01}, {x + w - 0.01, y + h - 0.01}}
-  check(player.surface.count_entities_filtered{area = area, force = player.force, limit = 1} == 0
-    and player.surface.can_place_entity{
+  for _, other in pairs(player.surface.find_entities_filtered{area=area}) do
+    if other.type == "entity-ghost" then
+      check(other.force == player.force and other.ghost_name == e.name
+        and other.position.x == e.position.x and other.position.y == e.position.y
+        and other.direction == e.direction and other.quality.name == "normal"
+        and not plan.existing[e.entity_number] and not e.recipe and not e.type,
+        "Blocked by incompatible ghost at index " .. e.entity_number .. ". Inspect before removing.")
+      plan.existing[e.entity_number] = true
+      plan.matched = plan.matched + 1
+    elseif other.force == player.force then
+      error("Blocked position at index " .. e.entity_number .. " (" .. other.name .. ")", 0)
+    end
+  end
+  check(player.surface.can_place_entity{
       name = e.name, position = e.position, direction = e.direction,
       force = player.force, build_check_type = defines.build_check_type.manual, forced = false
     }, "Blocked position at index " .. e.entity_number)
@@ -77,7 +89,7 @@ end
 local function validate(player, rows)
   check(type(rows) == "table" and #rows >= 1 and #rows <= 128, "Expected 1 to 128 entities")
   local plan = {
-    entities = {}, items = {}, tiles = {},
+    entities = {}, items = {}, tiles = {}, existing = {}, matched = 0,
     left = math.huge, top = math.huge, right = -math.huge, bottom = -math.huge
   }
   for i = 1, #rows do
@@ -240,10 +252,27 @@ function M.handle(action, player, args)
   check(action == "preview_blueprint" or action == "deliver_blueprint" or action == "place_ghosts",
     "Unknown blueprint action")
   local plan = validate(player, args.entities)
+  if action == "place_ghosts" and plan.matched > 0 then
+    -- Never paste over existing ghosts: that could change their configuration.
+    local missing = {}
+    for i, row in ipairs(args.entities) do
+      if not plan.existing[i] then missing[#missing+1] = row end
+    end
+    if #missing == 0 then
+      return {count=#args.entities, existing_ghosts=plan.matched, placed=0, complete=true, items=plan.items}
+    end
+    -- The game centers a paste on its actual contents. Recompute the bounds
+    -- after filtering to avoid shifting an asymmetric extension.
+    local subset = validate(player, missing)
+    subset.items, subset.matched = plan.items, plan.matched
+    plan = subset
+  end
   local temp = game.create_inventory(1)
   local ok, result = pcall(blueprint, action, player, plan, temp[1])
   temp.destroy()
   if not ok then error(result, 0) end
+  result.existing_ghosts = plan.matched
+  result.count = #args.entities
   if action == "preview_blueprint" then
     result.out_of_reach, result.first_out_of_reach = reach(player, args.entities)
     result.build_distance = player.build_distance

@@ -20,6 +20,8 @@ La vertical `approval/` gestiona las solicitudes interactivas del chat. En el pa
 
 Para construir desde el inventario, inspeccioná la zona y prepará un único lote con todas las piezas pendientes. Previsualizá el conjunto completo. Si todo está al alcance y tenés materiales, usá `request_build_entities` una vez en el chat o `build_entities` en la terminal. Si falta alcance, pedí al jugador que se acerque y esperá su respuesta. Evitá sondear la posición, dividir el pedido por pieza o repetir una construcción parcial. Informá cuántas piezas se colocaron.
 
+Si el jugador pide desmontar estructuras propias o cancelar fantasmas, usá `inspect_area` para identificar cada objetivo por `unit_number`, nombre, tipo y centro. Solicitá el lote con `request_remove_entities` en el chat o `remove_entities` en la terminal. Si el retiro fue parcial, informá el resultado y detenete. Tras el retiro, inspeccioná y previsualizá de nuevo antes de construir. Construí directamente sobre los fantasmas compatibles y conservá los de futuras ampliaciones.
+
 ## Invariantes y pruebas
 
 - Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.

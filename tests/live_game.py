@@ -131,7 +131,11 @@ def run_checks(sock, address, token):
     assert ghosts["complete"] and ghosts["placed"] == 2
     nearby = call("inspect_area", radius=8, name="entity-ghost")
     assert {(e["x"], e["y"]) for e in nearby["entities"]} == {(6.5, 1.5), (6.5, 2.5)}
-    call("place_ghosts", confirm=True, entities=belts, reject=True)
+    again = call("place_ghosts", confirm=True, entities=belts)
+    assert again["complete"] and again["placed"] == 0 and again["existing_ghosts"] == 2
+    extension = call("place_ghosts", confirm=True, entities=belts + [dict(belts[0], y=3.5)])
+    assert extension["complete"] and extension["placed"] == 1 and extension["existing_ghosts"] == 2, extension
+    assert call("preview_blueprint", entities=belts)["existing_ghosts"] == 2
     batch = [dict(name="transport-belt", x=x, y=4.5, direction=4) for x in (3.5, 4.5)]
     far_piece = dict(name="transport-belt", x=-9.5, y=4.5)
     far_plan = batch + [far_piece]
@@ -140,7 +144,7 @@ def run_checks(sock, address, token):
     assert "distance" in call("build_entities", entities=far_plan, confirm=True, reject=True)
     assert "Missing" in call("build_entities", entities=batch + [dict(name="stone-furnace", x=5, y=2)],
                              confirm=True, reject=True)
-    assert "Blocked" in call("build_entities", entities=batch + [belts[0]], confirm=True, reject=True)
+    assert "Blocked" in call("build_entities", entities=batch + [dict(belts[0], direction=8)], confirm=True, reject=True)
     assert call("inspect_area", radius=5, name="transport-belt")["total"] == 0
     assert call("inspect_inventory")["items"] == [i for i in inventory["items"] if i["name"]=="transport-belt"]
     order = dict(entities=batch, confirm=True, request_id="physical-batch")
@@ -148,6 +152,32 @@ def run_checks(sock, address, token):
     assert result["complete"] and result["placed"] == 2 and result["consumed"] == {"transport-belt": 2}
     assert call("build_entities", **order) == result
     assert call("inspect_area", radius=5, name="transport-belt")["total"] == 2
+    # Native placement consumes the item and preserves the other ghosts.
+    converted = call("build_entities", confirm=True, entities=[belts[0]])
+    assert converted["placed"] == 1 and converted["complete"]
+    assert call("inspect_inventory")["items"][0]["count"] == 9
+    area = call("inspect_area", radius=8, name="entity-ghost")
+    assert area["total"] == 2
+    assert {e["y"] for e in area["entities"]} == {2.5, 3.5}
+    ghost = next(e for e in area["entities"] if e["y"] == 2.5)
+    cancel = dict(ghost=True, name=ghost["ghost"], x=ghost["x"], y=ghost["y"], unit_number=ghost["unit_number"])
+    real = call("inspect_machine", x=1, y=1)
+    mine = dict(ghost=False, name=real["name"], x=real["x"], y=real["y"], unit_number=real["unit_number"])
+    for invalid in (dict(cancel, ghost=False), dict(cancel, unit_number=123456),
+                    dict(cancel, name="stone-furnace"), dict(cancel, x=6.0), mine):
+        call("remove_entities", confirm=True, entities=[mine, invalid], reject=True)
+    assert call("inspect_machine", x=1, y=1)["unit_number"] == mine["unit_number"]
+    call("remove_entities", confirm=False, entities=[mine], reject=True)
+    job = dict(confirm=True, entities=[mine, cancel], request_id="remove-mixed")
+    removed = call("remove_entities", **job)
+    assert removed["complete"] and removed["structures"] == 1 and removed["ghosts"] == 1, removed
+    assert call("remove_entities", **job) == removed
+    assert call("inspect_area", radius=8, name="entity-ghost")["total"] == 1
+    items = {i["name"]:i["count"] for i in call("inspect_inventory")["items"]}
+    assert items == {"transport-belt":9, "stone-furnace":1}, items
+    call("build_entity", name="stone-furnace", x=1, y=1, confirm=True)
+    call("remove_entities", entities=[mine], confirm=True, reject=True)
+    assert call("inspect_machine", x=1, y=1)["unit_number"] != mine["unit_number"]
     delivery = call("deliver_blueprint", entities=[dict(name="transport-belt", x=4.5, y=5.5)])
     assert delivery["in_cursor"]
 

@@ -60,7 +60,8 @@ return function(player)
     local ghost = player.surface.find_entity("entity-ghost", {e.x, e.y})
     assert(ghost and ghost.ghost_name == e.name and ghost.position.x == e.x and ghost.position.y == e.y)
   end
-  rejects("place_ghosts", pair, "Blocked")
+  local repeated = run("place_ghosts", pair)
+  assert(repeated.complete and repeated.placed == 0 and repeated.existing_ghosts == 2)
   assert(inventory.get_item_count("wooden-chest") == before - 1)
   log("Blueprint integration checks passed")
 end
