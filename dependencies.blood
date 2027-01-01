@@ -60,7 +60,18 @@ pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, s
     let state = std.sync.Shared.new_mutex(move server)
     defer { std.sync.Shared.release_mutex(move state) }
     provide {
-        copilot.infrastructure.Local(config.udp_port, config.token),
+        copilot.infrastructure.Http(state, config.token, config.udp_port, !config.chat_dir.is_empty()),
+    } {
+        http.serve_with(config.http_port, http.ServeOptions { max_conns: 12 }, { _ => .Continue })?
+    }
+}
+
+/// Bind a separate game adapter for each turn. An old assistant must not affect a new save.
+pub fn invoke(port: u16, token: str, turn: str, call: mcp.Tool.Call) -> str
+    needs { std.sys.Net, std.sys.Clock, std.sys.Random }
+{
+    provide {
+        copilot.infrastructure.Local(port, token, turn),
         copilot.factory.infrastructure.Factorio,
         copilot.inventory.infrastructure.Factorio,
         copilot.production.infrastructure.Factorio,
@@ -69,8 +80,19 @@ pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, s
         copilot.construction.infrastructure.Factorio,
         copilot.player.infrastructure.Factorio,
         copilot.lua.infrastructure.Factorio,
-        copilot.infrastructure.Http(state, config.token),
     } {
-        http.serve_with(config.http_port, http.ServeOptions { max_conns: 12 }, { _ => .Continue })?
+        dispatch(call.name, call.arguments_raw) ?? "ERROR: invalid arguments"
+    }
+}
+
+pub fn listen(config: Config)
+    needs { std.sys.Net, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Process }
+{
+    provide {
+        copilot.infrastructure.Local(config.udp_port, config.token, ""),
+        copilot.chat.infrastructure.Game,
+        copilot.chat.infrastructure.Codex(config.chat_dir, config.http_port),
+    } {
+        copilot.chat.application.listen()
     }
 }

@@ -39,7 +39,7 @@ end)
 """
 
 
-def launch(binary, directory, token, port, marker):
+def launch(binary, directory, token, port, marker, extra_control=""):
     # macOS app bundle: Contents/MacOS, Linux install: bin/x64.
     data = next(parent / "data" for parent in binary.parents
                 if (parent / "data" / "base" / "info.json").exists())
@@ -48,6 +48,9 @@ def launch(binary, directory, token, port, marker):
     mod = next((ROOT / "mod").glob("factorio_copilot_*"))
     mods = directory / "mods"
     shutil.copytree(mod, mods / mod.name)
+    if extra_control:
+        with (mods / mod.name / "control.lua").open("a") as control:
+            control.write("\n" + extra_control)
     settings = mods / mod.name / "settings.lua"
     settings.write_text(settings.read_text()
                         .replace('default_value = ""', f'default_value = "{token}"')
@@ -78,6 +81,7 @@ def run_checks(sock, address, token):
     bogus = dict(id="invalid", token="wrong", action="teleport",
                  args=dict(x=3, y=3, confirm=True))
     sock.sendto(json.dumps(bogus).encode(), address)
+    call("inspect_inventory", copilot_turn="stale", reject=True)
     inventory = call("inspect_inventory")
     assert inventory["teleport_cooldown_ticks"] == 0
     assert inventory["position"] == {"x": 0, "y": 0}

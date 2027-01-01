@@ -1,0 +1,203 @@
+-- Save only the opaque conversation key, recent messages and UI state.
+-- An unsent request is deliberately volatile: loading a save cannot submit a prompt.
+local M = {}
+local pending, last_poll, previous_status, draft
+local function state()
+  storage.copilot_chat = storage.copilot_chat or {history = {}}
+  return storage.copilot_chat
+end
+
+local function push(role, text)
+  local history = state().history
+  history[#history + 1] = {role = role, text = text}
+  if #history > 12 then table.remove(history, 1) end
+end
+
+local function status(player)
+  local token = player.mod_settings["copilot-token"].value
+  if #token < 24 or #token > 128 then return "unpaired" end
+  if pending then return pending.id and "thinking" or "queued" end
+  if not last_poll or game.tick - last_poll > 360 then return "offline" end
+  return "ready"
+end
+
+local function refresh(player)
+  local frame = player.gui.screen.copilot_panel
+  if not frame then return end
+  local current = status(player)
+  local ready = current == "ready"
+  frame.status.caption = {"copilot-chat." .. current}
+  frame.status.style.font_color = ready and {0.58, 0.93, 0.7} or {1, 0.82, 0.54}
+  frame.entry.send.enabled = ready
+  frame.entry.prompt.enabled = not pending
+  previous_status = current
+end
+
+local function paragraph(list, caption)
+  local line = list.add{type = "label", caption = caption}
+  line.style.maximal_width = 338
+  line.style.single_line = false
+  line.style.rich_text_setting = defines.rich_text_setting.disabled
+end
+
+local function render(player)
+  local frame = player.gui.screen.copilot_panel
+  if not frame then return end
+  local list, history = frame.transcript, state().history
+  list.clear()
+  if #history == 0 then paragraph(list, {"copilot-chat.welcome"}) end
+  for _, message in ipairs(history) do
+    local label = list.add{type = "label", style = "bold_label",
+      caption = {"copilot-chat." .. message.role}}
+    label.style.font_color = message.role == "you" and {1, 0.80, 0.47}
+      or message.role == "error" and {1, 0.52, 0.44} or {0.54, 0.84, 1}
+    paragraph(list, message.text)
+  end
+  list.scroll_to_bottom()
+  refresh(player)
+end
+
+local function close(player)
+  local frame = player.gui.screen.copilot_panel
+  if not frame then return end
+  state().location = frame.location
+  draft = frame.entry.prompt.text
+  frame.destroy()
+end
+
+local function button(player)
+  return player.gui.top.copilot_toggle or player.gui.top.add{
+    type = "sprite-button", name = "copilot_toggle", style = "mod_gui_button",
+    sprite = "copilot-codex", tooltip = {"copilot-chat.tooltip"}
+  }
+end
+
+function M.toggle(player)
+  if game.is_multiplayer() then return end
+  if player.gui.screen.copilot_panel then close(player) return end
+  local frame = player.gui.screen.add{type = "frame", name = "copilot_panel", direction = "vertical"}
+  frame.style.width = 398
+  local scale = player.display_scale
+  local screen = player.display_resolution
+  local location = state().location or {x = 10 * scale, y = 60 * scale}
+  frame.location = {
+    x = math.max(0, math.floor(math.min(location.x, screen.width - 398 * scale))),
+    y = math.max(0, math.floor(math.min(location.y, screen.height - 448 * scale)))
+  }
+  local title = frame.add{type = "flow", direction = "horizontal"}
+  title.add{type = "label", caption = "Codex", style = "frame_title"}.drag_target = frame
+  local handle = title.add{type = "empty-widget", style = "draggable_space_header"}
+  handle.style.horizontally_stretchable = true
+  handle.style.height = 24
+  handle.drag_target = frame
+  title.add{type = "sprite-button", name = "copilot_close", style = "frame_action_button",
+    sprite = "utility/close", hovered_sprite = "utility/close_black", clicked_sprite = "utility/close_black",
+    tooltip = {"copilot-chat.close"}}
+  local list = frame.add{type = "scroll-pane", name = "transcript",
+    horizontal_scroll_policy = "never", vertical_scroll_policy = "auto"}
+  list.style.height = math.max(110, math.min(292, math.floor(player.display_resolution.height / scale) - 235))
+  list.style.horizontally_stretchable = true
+  local hint = frame.add{type = "label", name = "status"}
+  hint.style.single_line = false
+  hint.style.maximal_width = 360
+  local entry = frame.add{type = "flow", name = "entry", direction = "horizontal"}
+  local input = entry.add{type = "textfield", name = "prompt", tooltip = {"copilot-chat.tooltip"}}
+  input.style.horizontally_stretchable = true
+  input.lose_focus_on_confirm = false
+  input.text = draft or ""
+  entry.add{type = "button", name = "send", caption = {"copilot-chat.send"}, style = "confirm_button"}
+  button(player).number = nil
+  state().unread = false
+  render(player)
+  player.opened = frame
+  if input.enabled then input.focus() end
+end
+
+function M.submit(player)
+  local frame = player.gui.screen.copilot_panel
+  if not frame or game.is_multiplayer() or status(player) ~= "ready" then return end
+  local field = frame.entry.prompt
+  if #field.text > 1600 then frame.status.caption = {"copilot-chat.long"} return end
+  local text = field.text:match("^%s*(.-)%s*$")
+  if text == "" then return end
+  field.text = ""
+  draft = nil
+  push("you", text)
+  pending = {text = text, tick = game.tick}
+  state().waiting = true
+  render(player)
+end
+
+function M.matches(id)
+  return pending ~= nil and type(id) == "string" and pending.id == id
+end
+
+function M.poll(player, nonce)
+  last_poll = game.tick
+  if not pending then return {ready = false} end
+  if not pending.id then
+    pending.id = nonce
+    state().save_id = state().save_id or nonce
+    refresh(player)
+  end
+  return {ready = true, save_id = state().save_id, request_id = pending.id, prompt = pending.text}
+end
+
+local function finish(player, role, text)
+  pending = nil
+  state().waiting = false
+  push(role, text)
+  if player.gui.screen.copilot_panel then
+    render(player)
+  else
+    state().unread = true
+    button(player).number = 1
+  end
+end
+
+function M.answer(player, args)
+  if type(args.request_id) ~= "string" then return {accepted = false} end
+  if state().last_answer == args.request_id then return {accepted = true} end
+  if not M.matches(args.request_id) or type(args.text) ~= "string" or #args.text > 6000
+      or type(args.failed) ~= "boolean" then return {accepted = false} end
+  state().last_answer = args.request_id
+  finish(player, args.failed and "error" or "codex", args.text)
+  return {accepted = true}
+end
+
+local function interact(event)
+  local element = event.element
+  if not element or not element.valid or element.get_mod() ~= script.mod_name then return end
+  local player = game.get_player(event.player_index)
+  if not player or game.is_multiplayer() then return end
+  if event.name == defines.events.on_gui_closed then
+    if element.name == "copilot_panel" then close(player) end
+  elseif event.name == defines.events.on_gui_confirmed then
+    if element.name == "prompt" then M.submit(player) end
+  elseif element.name == "copilot_toggle" then M.toggle(player)
+  elseif element.name == "copilot_close" then close(player)
+  elseif element.name == "send" then M.submit(player) end
+end
+
+script.on_event(defines.events.on_gui_click, interact)
+script.on_event(defines.events.on_gui_confirmed, interact)
+script.on_event(defines.events.on_gui_closed, interact)
+script.on_nth_tick(30, function()
+  if game.is_multiplayer() then
+    for _, player in pairs(game.connected_players) do
+      if player.gui.top.copilot_toggle then player.gui.top.copilot_toggle.destroy() end
+      if player.gui.screen.copilot_panel then player.gui.screen.copilot_panel.destroy() end
+    end
+    return
+  end
+  local player = game.connected_players[1]
+  if not player then return end
+  if not player.gui.top.copilot_toggle then button(player).number = state().unread and 1 or nil end
+  if state().waiting and (not pending or game.tick - pending.tick > (pending.id and 36000 or 600)) then
+    finish(player, "error", {"copilot-chat.interrupted"})
+  elseif player.gui.screen.copilot_panel and previous_status ~= status(player) then
+    refresh(player)
+  end
+end)
+
+return M

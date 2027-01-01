@@ -6,6 +6,14 @@ pub fn main() -> u8 {
             std.sys.Stdio.eprintln("Set FACTORIO_TOKEN (24-128 printable ASCII, no spaces). Ports must be 1024-65535. FACTORIO_MODE must be advisor, architect or builder.")
             return 2
         }
+        if (std.sys.Env.arg(0) ?? "") == "chat" {
+            if config.chat_dir.is_empty() {
+                std.sys.Stdio.eprintln("Use ./play --chat to start the in-game chat.")
+                return 2
+            }
+            listen(config)
+            return 0
+        }
         serve(config) catch {
             mcp.Error { .. } => { std.sys.Stdio.eprintln("Invalid MCP catalog"); return 1 },
             mcp.http.Error { .. } => { std.sys.Stdio.eprintln("Invalid MCP settings"); return 1 },

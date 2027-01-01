@@ -14,9 +14,18 @@ Probado con Factorio 2.1.28, Blood 0.0.30, Apple Silicon y Codex CLI. Instalar B
 2. En Steam, abrí **Factorio → Propiedades → General → Opciones de lanzamiento**. Agregá la línea que comienza con `--mod-directory`. Conservá las opciones previas compatibles. Esa carpeta separa el mod de tu directorio habitual de mods.
 3. Iniciá Factorio y verificá que **Factorio MCP Copilot** esté activo. Creá una partida nueva. Los [logros de partidas con mods](https://wiki.factorio.com/Achievements) se registran por separado y no se sincronizan con Steam.
 4. Ejecutá `./play --pair`. Copia la clave al portapapeles. Pegala en **Ajustes de mods → Por jugador → Clave de vinculación local** y aplicá los cambios. Volvé al personaje y dejá correr el juego.
-5. Ejecutá `./play` y pulsá Enter. Se abre una sesión de Codex CLI con Factorio configurado solo para esa sesión. Probá con «¿Qué tengo en el inventario y qué estoy investigando?». El servidor se apaga al salir de Codex.
+5. Ejecutá `./play --chat` y dejá la terminal abierta. Hacé clic en la nube de Codex arriba a la izquierda. Escribí «¿Qué tengo en el inventario y qué estoy investigando?» y pulsá Enter. Para detener el puente usá Ctrl+C en la terminal.
 
-Las veces siguientes alcanza con abrir la partida y ejecutar `./play`. Después de actualizar el código, recompilá con `blood build -o ./copilot` y reiniciá el juego. Para volver a tu configuración habitual, quitá de Steam las dos opciones que agregaste antes de abrir otra partida. El directorio de partidas guardadas se comparte.
+Las veces siguientes alcanza con abrir la partida y ejecutar `./play --chat`. Para usar la interfaz de terminal seguí usando `./play` sin argumentos. Elegí una de las dos por vez. Después de actualizar el código, recompilá con `blood build -o ./copilot` y reiniciá el juego. Para volver a tu configuración habitual, quitá de Steam las dos opciones que agregaste antes de abrir otra partida. El directorio de partidas guardadas se comparte.
+
+## Chat dentro del juego
+
+Podés mover el panel por la barra de título, cerrarlo y seguir jugando. El botón muestra un aviso si llegó una respuesta mientras estaba cerrado. Se procesa un mensaje por vez. El juego debe estar corriendo para intercambiar datos. Los mensajes tienen un límite de 1600 bytes y las respuestas se recortan a 6000 bytes como máximo.
+
+- **Sesión por partida.** El primer envío crea un hilo independiente con `codex exec`. Cada nuevo mensaje lo retoma con `codex exec resume`. Se muestra la respuesta final. El proceso de Codex termina después de cada turno. El panel no refleja otras sesiones de la app de escritorio ni de la terminal.
+- **Historial.** El save contiene los últimos 12 mensajes y una clave de asociación. Las copias de un save ya vinculado comparten hilo en la misma Mac. La relación con el ID de Codex se guarda localmente en `threads/` junto a la clave de vinculación. El historial completo lo gestiona la CLI. Al compartir el save también compartís los mensajes visibles.
+- **Acceso.** Usá una CLI autenticada (`codex login status`). Los mensajes y los resultados consultados se envían a Codex con tu cuenta. Cada turno se ejecuta con configuración aislada, sin herramientas de shell ni apps y con el MCP local. Las acciones que requieran un diálogo de aprobación propio de la CLI pueden fallar en modo no interactivo. Para limitar el chat a consultas, ejecutá `FACTORIO_MODE=advisor ./play --chat`.
+- **Interrupciones.** Un turno vence después de cuatro minutos de ejecución de la CLI. Si recargás, se descarta el envío pendiente y el mod rechaza las acciones de ese turno. Revisá el estado del juego antes de pedir que se repita un cambio.
 
 ## Permisos
 
@@ -77,7 +86,7 @@ Los puertos se cambian con `MCP_PORT` y `FACTORIO_PORT`. El segundo debe coincid
 
 ## Desarrollo
 
-Leé [AGENTS.md](AGENTS.md) para la arquitectura por verticales. Los dos tests de Python usan solo la biblioteca estándar, el ejecutable del juego y un escenario temporal con configuración y mods aislados. Las pruebas de Lua con dobles se pueden correr por separado con `lua tests/mod.lua` en Lua 5.2.
+Leé [AGENTS.md](AGENTS.md) para la arquitectura por verticales. Los tests de Python usan la biblioteca estándar y escenarios temporales con configuración y mods aislados. El test de chat usa además la CLI de Codex 0.177.4 con un proveedor local de respuestas simuladas y una cuenta de prueba sin credenciales. Las pruebas de Lua con dobles se pueden correr por separado con `lua tests/mod.lua` en Lua 5.2.
 
 ```sh
 blood check
@@ -87,4 +96,5 @@ blood build -o ./copilot
 export FACTORIO_BIN="$HOME/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/MacOS/factorio"
 python3 tests/live_game.py
 python3 tests/http_game.py
+python3 tests/chat_game.py
 ```

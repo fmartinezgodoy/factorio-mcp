@@ -1,0 +1,56 @@
+namespace copilot.chat.application
+
+priv fn failure(id: str, text: str) -> copilot.chat.domain.Answer {
+    copilot.chat.domain.Answer { request_id: id.clone(), text: text.clone(), failed: true }
+}
+
+pub fn respond(q: copilot.chat.domain.Message) -> copilot.chat.domain.Answer
+    needs { copilot.chat.domain.Sessions }
+{
+    let id = q.request_id.clone()
+    if !copilot.chat.domain.valid_key(q.save_id) || !copilot.chat.domain.valid_key(id)
+        || q.prompt.trim().is_empty() || q.prompt.len() > 1600 {
+        return failure(id, "Mensaje o identificador inválido.")
+    }
+    let .Some(link) = copilot.chat.domain.Sessions.load(q.save_id) else {
+        return failure(id, "No pude leer la asociación local de esta partida.")
+    }
+    if link.last_request == id {
+        return failure(id, "Turno interrumpido. Revisá la fábrica antes de volver a pedir un cambio.")
+    }
+    // Record the claim before spawning Codex. Never execute a potentially committed turn twice.
+    link.last_request = id.clone()
+    if !copilot.chat.domain.Sessions.save(q.save_id, link) {
+        return failure(id, "No pude guardar la sesión local.")
+    }
+    let .Some(reply) = copilot.chat.domain.Sessions.ask(link.thread, q) else {
+        return failure(id, "Codex no completó el turno. Revisá la conexión y codex login status. Verificá el estado del juego antes de reintentar.")
+    }
+    if !copilot.chat.domain.valid_thread(reply.thread) ||
+        (!link.thread.is_empty() && link.thread != reply.thread) {
+        return failure(id, "Codex respondió desde otra sesión. No se cambió la asociación.")
+    }
+    link.thread = reply.thread.clone()
+    if !copilot.chat.domain.Sessions.save(q.save_id, link) {
+        return failure(id, "Codex respondió pero falló el guardado local. Revisá el juego antes de repetir la acción.")
+    }
+    copilot.chat.domain.Answer { request_id: id, text: reply.text.clone(), failed: false }
+}
+
+pub fn listen() needs { copilot.chat.domain.Panel, copilot.chat.domain.Sessions, std.sys.Clock } {
+    // Cache the last response in memory until the game acknowledges delivery.
+    let previous: Option<copilot.chat.domain.Answer> = .None
+    while true {
+        if copilot.chat.domain.Panel.poll() is .Some(message) {
+            let duplicate = match previous {
+                .Some(last) => last.request_id == message.request_id,
+                .None => false,
+            }
+            if !duplicate { previous = .Some(respond(message)) }
+            if previous is .Some(answer) {
+                if copilot.chat.domain.Panel.answer(answer) { previous = .None }
+            }
+        }
+        std.sys.Clock.sleep(std.time.millis(750))
+    }
+}

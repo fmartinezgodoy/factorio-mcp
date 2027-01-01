@@ -1,0 +1,40 @@
+namespace copilot.chat.infrastructure
+
+/// Bound both the displayed UTF-8 text and its escaped JSON packet.
+priv fn encode(answer: copilot.chat.domain.Answer) -> str {
+    let size = std.num.min(answer.text.len(), 6000)
+    loop {
+        let content = answer.clone()
+        if size < answer.text.len() {
+            let end = answer.text.floor_char_boundary(size - 3)
+            content.text = answer.text[0..end].clone()
+            content.text.push("…")
+        }
+        let encoded = std.json.encode(content)
+        if encoded.len() <= 7600 || size < 16 { return encoded }
+        size = size * 3 / 4
+    }
+}
+
+pub layer Game: copilot.chat.domain.Panel needs { copilot.infrastructure.Bridge } {
+    fn poll() -> Option<copilot.chat.domain.Message> {
+        let raw = copilot.infrastructure.Bridge.call("chat_poll", "{}")
+        let doc = std.json.Cursor.new(raw)
+        if !(doc.bool_or("ready", false) ?? false) { return .None }
+        try std.json.decode<copilot.chat.domain.Message>(raw)
+    }
+
+    fn answer(response: copilot.chat.domain.Answer) -> bool {
+        let raw = copilot.infrastructure.Bridge.call("chat_answer", encode(response))
+        std.json.Cursor.new(raw).bool_or("accepted", false) ?? false
+    }
+}
+
+test "truncate at UTF-8 boundaries within packet budget" {
+    let text = ""
+    for _ in 0..3000 { text.push("🛠\n") }
+    let packet = encode(copilot.chat.domain.Answer { request_id: "abcd", text, failed: false })
+    assert packet.len() <= 7600
+    let answer = std.json.decode<copilot.chat.domain.Answer>(packet)?
+    assert answer.text.ends_with("…") && answer.text.len() <= 6000
+}

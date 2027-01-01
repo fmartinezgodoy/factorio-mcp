@@ -14,9 +14,11 @@ Para agregar un recurso creá una vertical al lado de `production/`. Para amplia
 
 `main.blood` lee primero `config.blood`. Después `dependencies.blood` compone el catálogo, las rutas y las implementaciones mediante `provide`. Mantené la inyección en ese archivo. El directorio raíz `infrastructure/` concentra HTTP, autenticación y el transporte UDP. El mod Lua en `mod/` es el adaptador dentro de Factorio. Revalidá ahí todo lo que dependa del mundo o de los permisos de juego.
 
+La vertical `chat/` es una excepción de transporte. El panel de Factorio inicia el turno y recibe la respuesta por UDP. Su adaptador `infrastructure/codex.blood` usa la CLI por stdin y guarda la asociación local. No expongas el envío de mensajes como una herramienta MCP ni permitas que el save decida el ID de un hilo de Codex. Cada llamada al juego desde el chat debe llevar el identificador del turno activo.
+
 ## Invariantes y pruebas
 
 - Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.
 - Preservá visibilidad, recetas desbloqueadas, colisiones, inventario, alcance y cooldown del TP. Nunca habilites Lua con acceso directo a `game`, al entorno global o a cambios arbitrarios.
 - Si cambia una acción, actualizá el esquema, el caso de uso, el adaptador, el mod, los tests y la tabla del README que correspondan.
-- Ejecutá `blood check`, `blood lint`, `blood test` y `blood build -o ./copilot`. Para cambios de protocolo o juego ejecutá ambos tests de integración del README con un mundo temporal. Nunca pruebes en el save del jugador.
+- Ejecutá `blood check`, `blood lint`, `blood test` y `blood build -o ./copilot`. Para cambios de protocolo o juego ejecutá los tests de integración del README con un mundo temporal. Nunca pruebes en el save del jugador.

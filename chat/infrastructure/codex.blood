@@ -1,0 +1,114 @@
+namespace copilot.chat.infrastructure
+
+priv fn events(output: str) -> Option<copilot.chat.domain.Reply> {
+    let thread = ""
+    let text = ""
+    let complete = false
+    for line in output.lines() {
+        let event = std.json.Cursor.new(line)
+        match event.str_or("type", "") ?? "" {
+            "thread.started" => { thread = event.str_or("thread_id", "") ?? "" },
+            "turn.completed" => { complete = true },
+            "turn.failed" => return .None,
+            "item.completed" => {
+                let item = event.field("item") ?? continue
+                if (item.str_or("type", "") ?? "") == "agent_message" {
+                    text = item.str_or("text", "") ?? ""
+                }
+            },
+            _ => (),
+        }
+    }
+    if !complete || text.trim().is_empty() || !copilot.chat.domain.valid_thread(thread) { return .None }
+    .Some(copilot.chat.domain.Reply { thread, text })
+}
+
+/// Pass player text exclusively via stdin. Only final agent messages reach the UI.
+priv fn invoke(cmd: std.sys.Command, prompt: str) -> Option<copilot.chat.domain.Reply>
+    needs { std.sys.Process }
+{
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .Null
+    let child = std.sys.spawn_io(cmd, options) ?? return .None
+    child.write_all(prompt) catch {
+        std.sys.IoError { .. } => {
+            std.sys.IoChild.abort(move child)
+            return .None
+        },
+    }
+    child.close_stdin()
+    let out = std.bytes.Bytes.new()
+    loop {
+        let n = child.read_stdout_within(mut out, cmd.timeout_ns) catch {
+            std.sys.IoError { .. } => {
+                std.sys.IoChild.abort(move child)
+                return .None
+            },
+        }
+        if n == 0 { break }
+        if out.len() > 4194304 {
+            std.sys.IoChild.abort(move child)
+            return .None
+        }
+    }
+    let status = std.sys.IoChild.close_exit(move child) ?? return .None
+    if status != .Code(0) { return .None }
+    events(out.to_str() ?? "")
+}
+
+pub layer Codex(directory: str, port: u16): copilot.chat.domain.Sessions
+    needs { std.sys.Process, std.sys.Fs }
+{
+    fn load(save: str) -> Option<copilot.chat.domain.Association> {
+        let path = "$directory/$save.json"
+        if !(std.sys.Fs.exists(path) ?? true) {
+            return .Some(copilot.chat.domain.Association { thread: "", last_request: "" })
+        }
+        let raw = std.sys.Fs.read_text(path) ?? ""
+        let link = std.json.decode<copilot.chat.domain.Association>(raw) ?? return .None
+        if !link.thread.is_empty() && !copilot.chat.domain.valid_thread(link.thread) { return .None }
+        .Some(link)
+    }
+
+    fn save(id: str, association: copilot.chat.domain.Association) -> bool {
+        std.sys.Fs.write_atomic("$directory/$id.json", std.json.encode(association)) catch {
+            std.sys.IoError { .. } => return false,
+        }
+        true
+    }
+
+    fn ask(thread: str, message: copilot.chat.domain.Message) -> Option<copilot.chat.domain.Reply> {
+        let cmd = std.sys.command("codex")
+        let turn = message.request_id.clone()
+        cmd.timeout_ns = 240_000_000_000
+        cmd.args = [
+            "exec", "--ignore-user-config", "--json", "--sandbox", "read-only",
+            "--disable", "shell_tool", "--disable", "apps",
+            "-c", "web_search=\"disabled\"",
+            "-c", "mcp_servers.factorio.url=\"http://127.0.0.1:$port/mcp\"",
+            "-c", "mcp_servers.factorio.bearer_token_env_var=\"FACTORIO_TOKEN\"",
+            "-c", "mcp_servers.factorio.http_headers={X-Factorio-Turn=\"$turn\"}",
+        ]
+        if !thread.is_empty() {
+            cmd.args.push("resume")
+            cmd.args.push(thread.clone())
+        }
+        cmd.args.push("-")
+        let prompt = "Estás en el panel de Factorio. Respondé breve, en texto plano y en el idioma del jugador. Solo usá herramientas de factorio. Pedí confirmación antes de cada cambio, TP o Lua. Mensaje del jugador:\n"
+        prompt.push(message.prompt)
+        invoke(cmd, prompt)
+    }
+}
+
+test "only render final agent text from a completed turn" {
+    let log = r#"{"type":"thread.started","thread_id":"01999999-1111-7000-aaaa-bbbbbbbbbbbb"}"#
+    log.push("\n")
+    log.push(r#"{"type":"item.completed","item":{"type":"agent_message","text":"Respuesta"}}"#)
+    log.push("\n")
+    log.push(r#"{"type":"item.completed","item":{"type":"mcp_tool_call","text":"Hidden"}}"#)
+    log.push("\n")
+    assert events(log).is_none()
+    log.push(r#"{"type":"turn.completed"}"#)
+    let .Some(result) = events(log) else { assert false; return }
+    assert result.text == "Respuesta"
+}

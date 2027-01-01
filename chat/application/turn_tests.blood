@@ -1,0 +1,30 @@
+namespace copilot.chat.application
+
+priv const THREAD: str = "01999999-1111-7000-aaaa-bbbbbbbbbbbb"
+priv const SAVE: str = "11111111111111111111111111111111"
+
+priv layer Existing: copilot.chat.domain.Sessions {
+    fn load(save: str) -> Option<copilot.chat.domain.Association> {
+        assert save == SAVE
+        .Some(copilot.chat.domain.Association { thread: THREAD, last_request: SAVE })
+    }
+    fn save(id: str, association: copilot.chat.domain.Association) -> bool {
+        assert id == SAVE && association.last_request != SAVE
+        true
+    }
+    fn ask(thread: str, message: copilot.chat.domain.Message) -> Option<copilot.chat.domain.Reply> {
+        assert thread == THREAD && message.prompt == "Hola"
+        .Some(copilot.chat.domain.Reply { thread: THREAD, text: "Hola desde Nauvis" })
+    }
+}
+
+test "resume the associated session, skip replays and reject invalid save IDs" {
+    provide { Existing } {
+        let message = copilot.chat.domain.Message { prompt: "Hola", save_id: SAVE, request_id: SAVE }
+        assert respond(message).failed
+        message.request_id = "22222222222222222222222222222222"
+        assert respond(message).text == "Hola desde Nauvis"
+        message.save_id = "../another-session"
+        assert respond(message).failed
+    }
+}

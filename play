@@ -5,8 +5,8 @@ cd "$(dirname "$0")"
 root=$(pwd -P)
 umask 077
 case "${1:-}" in
-    ""|--pair|--check) ;;
-    *) echo "Usage: ./play [--pair | --check]" >&2; exit 2 ;;
+    ""|--pair|--check|--chat) ;;
+    *) echo "Usage: ./play [--pair | --check | --chat]" >&2; exit 2 ;;
 esac
 
 state="${XDG_CONFIG_HOME:-$HOME/Library/Application Support}/factorio-mcp"
@@ -43,9 +43,17 @@ printf '  --mod-directory "%s/mod" --enable-lua-udp %s\n' "$root" "$udp"
 if [ "$action" = --check ]; then
     exec codex "$@" mcp get factorio
 fi
-echo "Para vincular por primera vez, ejecutá ./play --pair en otra terminal y pegá la clave en los ajustes del mod."
-echo "Modo ${FACTORIO_MODE:-builder}. Pulsá Enter para iniciar el MCP y Codex. Al salir de Codex, se cierra el MCP."
-read -r answer
+if [ "$action" = --chat ]; then
+    FACTORIO_CHAT_DIR="$state/threads"
+    export FACTORIO_CHAT_DIR
+    mkdir -p "$FACTORIO_CHAT_DIR"
+    echo "Chat activo. Abrí el botón de Codex en Factorio. Ctrl+C para salir."
+else
+    unset FACTORIO_CHAT_DIR
+    echo "Para vincular por primera vez, ejecutá ./play --pair en otra terminal y pegá la clave en los ajustes del mod."
+    echo "Modo ${FACTORIO_MODE:-builder}. Pulsá Enter para iniciar el MCP y Codex. Al salir de Codex, se cierra el MCP."
+    read -r answer
+fi
 ./copilot &
 pid=$!
 cleanup() {
@@ -56,4 +64,8 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 sleep 1
 kill -0 "$pid" 2>/dev/null || { echo "No se pudo iniciar el MCP." >&2; exit 1; }
-codex "$@"
+if [ "$action" = --chat ]; then
+    ./copilot chat
+else
+    codex "$@"
+fi

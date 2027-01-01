@@ -1,3 +1,4 @@
+local chat = require("chat")
 local inspection = require("inspection")
 local player_actions = require("player_actions")
 local blueprints = require("blueprints")
@@ -9,7 +10,12 @@ local blueprint_actions = {
 }
 local mutations = {teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true}
 
-local function execute(action, player, args)
+local function execute(action, player, args, nonce)
+  if args.copilot_turn ~= nil and not chat.matches(args.copilot_turn) then
+    error("Inactive Codex turn. Return to the associated game.", 0)
+  end
+  if action == "chat_poll" then return chat.poll(player, nonce) end
+  if action == "chat_answer" then return chat.answer(player, args) end
   if not player.character or player.controller_type ~= defines.controllers.character then
     error("Return to your character to use the copilot.", 0)
   end
@@ -36,7 +42,7 @@ local function reply(player, request)
   -- replies across saves, without retaining credentials or original payloads.
   local history = storage.replies
   if history and history.by_id[id] then return history.by_id[id] end
-  local encoded = encode(id, pcall(execute, action, player, request.args))
+  local encoded = encode(id, pcall(execute, action, player, request.args, id))
   if mutations[action] then
     history = history or {by_id = {}, order = {}}
     if #history.order >= 32 then history.by_id[table.remove(history.order, 1)] = nil end

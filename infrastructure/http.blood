@@ -4,9 +4,14 @@ pub service Bridge {
     fn call(action: str, args: str) -> str
 }
 
-pub layer Local(port: u16, token: str): Bridge needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+pub layer Local(port: u16, token: str, turn: str): Bridge needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
     fn call(action: str, args: str) -> str {
-        exchange(port, token, action, args)
+        if turn.is_empty() { return exchange(port, token, action, args) }
+        // Only typed adapters produce args. Insert the server-owned ID, never a model argument.
+        let tagged = "{\"copilot_turn\":\"$turn\""
+        if args.len() > 2 { tagged.push(",") }
+        tagged.push(args[1..args.len()])
+        exchange(port, token, action, tagged)
     }
 }
 
@@ -22,18 +27,9 @@ pub fn tool(name: str, description: str, schema: str, read_only: bool) -> mcp.To
 pub layer Http(
     state: std.sync.Shared<std.sync.Mutex<mcp.http.Server>>,
     token: str,
-): http.App needs {
-        std.sys.Clock,
-        std.sys.Random,
-        copilot.factory.domain.Port,
-        copilot.inventory.domain.Port,
-        copilot.production.domain.Port,
-        copilot.research.domain.Port,
-        copilot.blueprints.domain.Port,
-        copilot.construction.domain.Port,
-        copilot.player.domain.Port,
-        copilot.lua.domain.Port,
-    } {
+    port: u16,
+    chat_only: bool,
+): http.App needs { std.sys.Clock, std.sys.Random, std.sys.Net } {
     fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
         mcp.http.register_routes(mut b, "/mcp", 1, 2, 3)?
     }
@@ -44,6 +40,10 @@ pub layer Http(
         if !std.crypto.ct_eq(auth, "Bearer $token") { return http.Response.status(401) }
         if req.header("Origin").is_some() { return http.Response.status(403) }
         if req.method() == .Get { return http.Response.status(405) }
+        let turn = req.header("X-Factorio-Turn") ?? ""
+        if (chat_only || !turn.is_empty()) && !copilot.chat.domain.valid_key(turn) {
+            return http.Response.status(403)
+        }
         std.sync.Shared.with_mutex<mcp.http.Server, http.Response>(state) { mut server =>
             try {
                 let outcome = server.handle_http(req)?
@@ -51,7 +51,7 @@ pub layer Http(
                 if event is .Some(.CallTool { call }) {
                     if stream_id is .Some(sid) {
                         // The MCP catalog only admits tools enabled for this session.
-                        let output = copilot.dispatch(call.name, call.arguments_raw) ?? "ERROR: invalid arguments"
+                        let output = copilot.invoke(port, token, turn, call)
                         let result = if output.starts_with("ERROR:") {
                             mcp.Tool.Result.error(move output)
                         } else {

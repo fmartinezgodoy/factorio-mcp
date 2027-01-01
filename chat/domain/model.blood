@@ -1,0 +1,56 @@
+namespace copilot.chat.domain
+
+@derive(std.Json)
+pub struct Message {
+    pub save_id: str
+    pub request_id: str
+    pub prompt: str
+}
+
+@derive(std.Json)
+pub struct Answer {
+    pub request_id: str
+    pub text: str
+    pub failed: bool
+}
+
+pub struct Reply {
+    pub thread: str
+    pub text: str
+}
+
+/// Store only the local association and last claimed request. Never log the conversation.
+@derive(std.Json)
+pub struct Association {
+    pub thread: str
+    pub last_request: str
+}
+
+pub service Sessions {
+    fn load(save: str) -> Option<Association>
+    fn save(id: str, association: Association) -> bool
+    fn ask(thread: str, message: Message) -> Option<Reply>
+}
+
+pub service Panel {
+    fn poll() -> Option<Message>
+    fn answer(response: Answer) -> bool
+}
+
+pub fn valid_key(s: str) -> bool {
+    if s.len() != 32 { return false }
+    for i in 0..s.len() {
+        if !std.text.is_ascii_hexdigit(s.byte(i)) { return false }
+    }
+    true
+}
+
+pub fn valid_thread(s: str) -> bool {
+    if s.len() != 36 { return false }
+    for i in 0..s.len() {
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if s.byte(i) != 45 { return false }
+        } else if !std.text.is_ascii_hexdigit(s.byte(i)) { return false }
+    }
+    true
+}
