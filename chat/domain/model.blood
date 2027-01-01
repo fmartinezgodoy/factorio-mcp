@@ -24,9 +24,19 @@ pub struct Reply {
 pub struct Association {
     pub thread: str
     pub last_request: str
+    @std.Json(omit_empty: true)
+    pub shared: Option<bool>
+}
+
+pub struct Turn {
+    pub cursor: str
+    pub prompt: str
+    pub text: str
 }
 
 pub service Sessions {
+    fn create(previous: str) -> Option<str>
+    fn open(thread: str) -> bool
     fn load(save: str) -> Option<Association>
     fn save(id: str, association: Association) -> bool
     fn ask(thread: str, message: Message) -> Option<Reply>

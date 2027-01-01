@@ -18,13 +18,17 @@ pub fn respond(q: copilot.chat.domain.Message) -> copilot.chat.domain.Answer
     if link.last_request == id {
         return failure(id, "Turno interrumpido. Revisá la fábrica antes de volver a pedir un cambio.")
     }
+    if link.thread.is_empty() {
+        link.thread = copilot.chat.domain.Sessions.create("") ?? return failure(id, "No pude crear el hilo local de Codex.")
+        link.shared = .Some(true)
+    }
     // Record the claim before spawning Codex. Never execute a potentially committed turn twice.
     link.last_request = id.clone()
     if !copilot.chat.domain.Sessions.save(q.save_id, link) {
         return failure(id, "No pude guardar la sesión local.")
     }
     let .Some(reply) = copilot.chat.domain.Sessions.ask(link.thread, q) else {
-        return failure(id, "Codex no completó el turno. Revisá la conexión y codex login status. Verificá el estado del juego antes de reintentar.")
+        return failure(id, "Codex no completó el turno. Si tenés el hilo abierto en la app, cerralo para liberar la escritura. Revisá la conexión y el juego antes de reintentar.")
     }
     if !copilot.chat.domain.valid_thread(reply.thread) ||
         (!link.thread.is_empty() && link.thread != reply.thread) {
@@ -37,20 +41,34 @@ pub fn respond(q: copilot.chat.domain.Message) -> copilot.chat.domain.Answer
     copilot.chat.domain.Answer { request_id: id, text: reply.text.clone(), failed: false }
 }
 
-pub fn listen() needs { copilot.chat.domain.Panel, copilot.chat.domain.Sessions, std.sys.Clock } {
-    // Cache the last response in memory until the game acknowledges delivery.
-    let previous: Option<copilot.chat.domain.Answer> = .None
-    while true {
-        if copilot.chat.domain.Panel.poll() is .Some(message) {
-            let duplicate = match previous {
-                .Some(last) => last.request_id == message.request_id,
-                .None => false,
-            }
-            if !duplicate { previous = .Some(respond(message)) }
-            if previous is .Some(answer) {
-                if copilot.chat.domain.Panel.answer(answer) { previous = .None }
-            }
-        }
-        std.sys.Clock.sleep(std.time.millis(750))
+pub fn step(mut previous: Option<copilot.chat.domain.Answer>) -> bool
+    needs { copilot.chat.domain.Panel, copilot.chat.domain.Sessions }
+{
+    let .Some(message) = copilot.chat.domain.Panel.poll() else { return false }
+    let duplicate = match previous {
+        .Some(last) => last.request_id == message.request_id,
+        .None => false,
     }
+    if !duplicate { previous = .Some(respond(message)) }
+    if previous is .Some(answer) {
+        if copilot.chat.domain.Panel.answer(answer) { previous = .None }
+    }
+    true
+}
+
+/// Only the local map may supply a thread ID. A legacy exec session is copied
+/// once on explicit handoff, preserving both its original history and the save.
+pub fn shared(save: str, open: bool) -> Option<str> needs { copilot.chat.domain.Sessions } {
+    if !copilot.chat.domain.valid_key(save) { return .None }
+    let link = copilot.chat.domain.Sessions.load(save) ?? return .None
+    if !(link.shared ?? false) || link.thread.is_empty() {
+        if !open { return .None }
+        let thread = copilot.chat.domain.Sessions.create(link.thread) ?? return .None
+        if !copilot.chat.domain.valid_thread(thread) { return .None }
+        link.thread = thread
+        link.shared = .Some(true)
+        if !copilot.chat.domain.Sessions.save(save, link) { return .None }
+    }
+    if !copilot.chat.domain.valid_thread(link.thread) { return .None }
+    .Some(link.thread.clone())
 }

@@ -59,10 +59,22 @@ priv fn invoke(cmd: std.sys.Command, prompt: str) -> Option<copilot.chat.domain.
 pub layer Codex(directory: str, port: u16): copilot.chat.domain.Sessions
     needs { std.sys.Process, std.sys.Fs }
 {
+    fn create(previous: str) -> Option<str> { create_thread(previous) }
+
+    fn open(thread: str) -> bool {
+        if !copilot.chat.domain.valid_thread(thread) { return false }
+        let cmd = std.sys.command("/usr/bin/open")
+        cmd.args = ["codex://threads/$thread"]
+        cmd.timeout_ns = 3_000_000_000
+        cmd.env = .Some(["PATH=/usr/bin:/bin"])
+        let result: Option<std.sys.Output> = try std.sys.Process.run(cmd)
+        result.is_some()
+    }
+
     fn load(save: str) -> Option<copilot.chat.domain.Association> {
         let path = "$directory/$save.json"
         if !(std.sys.Fs.exists(path) ?? true) {
-            return .Some(copilot.chat.domain.Association { thread: "", last_request: "" })
+            return .Some(copilot.chat.domain.Association { thread: "", last_request: "", shared: .None })
         }
         let raw = std.sys.Fs.read_text(path) ?? ""
         let link = std.json.decode<copilot.chat.domain.Association>(raw) ?? return .None
@@ -97,14 +109,14 @@ pub layer Codex(directory: str, port: u16): copilot.chat.domain.Sessions
             cmd.args.push("-c")
             cmd.args.push("mcp_servers.factorio.tools.request_${action}.approval_mode=\"approve\"")
         }
+        cmd.args.push("-c")
+        cmd.args.push("developer_instructions=\"Estás en el panel de Factorio. Respondé breve, en texto plano y en el idioma del jugador. Solo usá herramientas de factorio. Para construir con inventario, inspeccioná lo ya colocado y previsualizá juntas todas las piezas faltantes. Usá request_build_entities UNA sola vez por turno con el lote completo. No dividas por pieza. Si falta alcance, pedile al jugador que se acerque al centro del plano y esperá su respuesta sin sondear. Si falta material o hay obstáculos, avisá antes de solicitar aprobación. Si complete=false, informá lo colocado y detenete. Para cada cambio, TP o Lua pedido usá request_* con confirm=true si corresponde. Esa herramienta solicita aprobación con botones en el juego. Solo el clic autoriza. No repitas acciones rechazadas o interrumpidas.\"")
         if !thread.is_empty() {
             cmd.args.push("resume")
             cmd.args.push(thread.clone())
         }
         cmd.args.push("-")
-        let prompt = "Estás en el panel de Factorio. Respondé breve, en texto plano y en el idioma del jugador. Solo usá herramientas de factorio. Para construir con inventario, inspeccioná lo ya colocado y previsualizá juntas todas las piezas faltantes. Usá request_build_entities UNA sola vez por turno con el lote completo. No dividas por pieza. Si falta alcance, pedile al jugador que se acerque al centro del plano y esperá su respuesta sin sondear. Si falta material o hay obstáculos, avisá antes de solicitar aprobación. Si complete=false, informá lo colocado y detenete. Para cada cambio, TP o Lua pedido usá request_* con confirm=true si corresponde. Esa herramienta solicita aprobación con botones en el juego. Solo el clic autoriza. No repitas acciones rechazadas o interrumpidas. Mensaje del jugador:\n"
-        prompt.push(message.prompt)
-        invoke(cmd, prompt)
+        invoke(cmd, message.prompt)
     }
 }
 

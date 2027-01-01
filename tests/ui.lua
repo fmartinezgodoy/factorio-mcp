@@ -71,14 +71,29 @@ script.on_nth_tick(121, function()
   assert(#frame.transcript.children == 4 and frame.entry.send.enabled)
   assert(frame.transcript.children[4].style.rich_text_setting == defines.rich_text_setting.disabled)
   assert(not player.gui.screen.copilot_toggle.number)
-  -- Dictation only emits a single launch event. Never send a draft or submit it.
+  -- Existing saves lose the old shortcut and preserve drafts on desktop handoff.
   frame.entry.prompt.text = "draft"
-  click(frame.entry.dictate)
-  local launch = chat.poll(player, "dictation")
-  assert(launch.dictate and not launch.ready and not launch.prompt)
-  assert(not chat.poll(player, "dictation").dictate and frame.entry.prompt.text == "draft")
-  assert(chat.dictation_failed(player).accepted)
-  assert(frame.status.caption[1] == "copilot-chat.dictation_failed")
+  frame.entry.add{type="button", name="dictate"}
+  shortcut(input)
+  shortcut(input)
+  assert(not frame.entry.dictate and frame.entry.desktop)
+  click(frame.entry.desktop)
+  local launch = chat.watch(player, "launch")
+  assert(launch.open_id == "launch" and launch.save_id == req.save_id and not launch.prompt)
+  assert(not chat.opened(player, {save_id=req.save_id,open_id="wrong",success=true}).accepted)
+  assert(chat.opened(player, {save_id=req.save_id,open_id="launch",success=true}).accepted)
+  assert(frame.entry.prompt.text == "draft")
+  local sync = {cursor="turn1", previous="", save_id=req.save_id, prompt=text, text=response.text}
+  assert(chat.sync(player, sync).accepted and #frame.transcript.children == 4)
+  shortcut(input)
+  sync.previous, sync.cursor, sync.prompt, sync.text = "turn1", "turn2", "Desktop", "Mirror"
+  assert(chat.sync(player, sync).accepted and not frame.visible and icon.number == 1)
+  assert(chat.sync(player, sync).accepted)
+  sync.save_id, sync.cursor = "other", "turn3"
+  assert(not chat.sync(player, sync).accepted)
+  shortcut(input)
+  assert(#frame.transcript.children == 8 and frame.transcript.children[8].caption == "Mirror")
+  assert(frame.entry.prompt.text == "draft")
 
   frame.entry.prompt.text = "request"
   click(frame.entry.send)
@@ -133,7 +148,13 @@ script.on_nth_tick(121, function()
     assert(chat.answer(player, answer).accepted)
   end
   assert(#frame.transcript.children == 24)
+  frame.entry.prompt.text = "No perder"
+  click(frame.entry.send)
+  local failed = chat.poll(player, "failed")
+  assert(chat.answer(player, {request_id=failed.request_id, text="busy", failed=true}).accepted)
+  assert(frame.entry.prompt.text == "No perder")
   frame.entry.prompt.text = "draft"
+  frame.transcript.scroll_to_top()
   click(frame, defines.events.on_gui_closed)
   assert(not player.gui.screen.copilot_panel)
   shortcut(input)

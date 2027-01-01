@@ -103,6 +103,6 @@ pub fn listen(config: Config)
         copilot.chat.infrastructure.Game,
         copilot.chat.infrastructure.Codex(config.chat_dir, config.http_port),
     } {
-        copilot.chat.application.listen()
+        copilot.chat.infrastructure.listen()
     }
 }

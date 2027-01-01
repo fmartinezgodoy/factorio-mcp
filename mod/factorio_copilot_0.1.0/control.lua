@@ -26,7 +26,9 @@ local function execute(action, player, args, nonce)
     error("Inactive Codex turn. Return to the associated game.", 0)
   end
   if action == "chat_poll" then return chat.poll(player, nonce) end
-  if action == "chat_dictation_failed" then return chat.dictation_failed(player) end
+  if action == "chat_watch" then return chat.watch(player, nonce) end
+  if action == "chat_opened" then return chat.opened(player, args) end
+  if action == "chat_sync" then return chat.sync(player, args) end
   if action == "chat_answer" then return chat.answer(player, args) end
   if action == "request_build_entities" then blueprints.preflight(player, args) end
   if action:sub(1, 8) == "request_" then

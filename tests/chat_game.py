@@ -11,6 +11,7 @@ import socket
 import subprocess
 import tempfile
 import threading
+import time
 
 from http_game import free_port
 from live_game import ROOT, launch
@@ -65,12 +66,31 @@ end)
 script.on_nth_tick(61, function()
   if game.tick < 61 then return end
   local history = storage.copilot_chat.history
-  if #history >= 2 and #history % 2 == 0 then
-    assert(history[#history].text == "Respuesta " .. step)
-    if #history == 6 then
+  if #history == 10 then
+    assert(history[9].text == "De vuelta" and history[10].text == "Respuesta 4", tostring(history[10].text))
+    script.finish_test(true)
+  elseif #history == 8 then
+    assert(history[7].text == "Desde Codex" and history[8].text == "Respuesta 3")
+    local player = game.connected_players[1]
+    assert(player.gui.screen.copilot_toggle.number == 1)
+    -- Let the desktop writer quit before handing back to the game.
+    storage.arrival = storage.arrival or game.tick
+    if game.tick - storage.arrival > 17000 then
+      poll(player, "idle")
+      chat.toggle(player)
+      player.gui.screen.copilot_panel.entry.prompt.text = "De vuelta"
+      chat.submit(player)
+      -- At uncapped test speed the 600-tick queue expires before the next UDP poll.
+      assert(poll(player, string.rep("a", 32)).ready)
+    end
+  elseif #history >= 2 and #history % 2 == 0 then
+    assert(history[#history].text == "Respuesta " .. step, tostring(history[#history].text))
+    if #history == 6 and not history[6].local_echo and not storage.notified then
       assert(decisions == 3)
       assert(game.connected_players[1].surface.count_entities_filtered{name="entity-ghost"} == 1)
-      script.finish_test(true)
+      storage.notified = true
+      chat.toggle(game.connected_players[1])
+      helpers.write_file("desktop-ready", "ready")
     end
   end
 end)
@@ -110,6 +130,40 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.wfile.write(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n".encode())
 
 
+def desktop_turn(env, thread):
+    # A separate normal app-server writer. No provider, auth or UI from the host.
+    client = subprocess.Popen(["codex", "app-server", "--stdio"], env=env, stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    def send(method, params, number):
+        payload = dict(method=method, params=params)
+        if number:
+            payload["id"] = number
+        client.stdin.write(json.dumps(payload) + "\n")
+        client.stdin.flush()
+        if not number:
+            return
+        while True:
+            event = json.loads(client.stdout.readline())
+            if event.get("id") == number:
+                assert "result" in event, event
+                return event["result"]
+    try:
+        send("initialize", dict(clientInfo=dict(name="desktop_test", version="1.0")), 1)
+        send("initialized", {}, None)
+        info = send("thread/read", dict(threadId=thread), 2)["thread"]
+        assert info["source"] != "exec" and info["name"].startswith("Factorio")
+        send("thread/resume", dict(threadId=thread, excludeTurns=True), 3)
+        send("turn/start", dict(threadId=thread, input=[dict(type="text", text="Desde Codex")]), 4)
+        while True:
+            event = json.loads(client.stdout.readline())
+            if event.get("method") == "turn/completed":
+                assert event["params"]["turn"]["status"] == "completed"
+                break
+    finally:
+        client.stdin.close()
+        client.wait(timeout=6)
+
+
 def test(root, server):
     binary = Path(os.environ["FACTORIO_BIN"]).resolve(strict=True)
     udp = free_port(socket.SOCK_DGRAM)
@@ -138,8 +192,20 @@ def test(root, server):
     game = launch(binary, root / "world", token, udp, "done", TURNS)
     bridge = subprocess.Popen([ROOT / "play", "--chat"], env=env, start_new_session=True)
     try:
-        assert game.wait(timeout=45) == 0, (root / "world/test.log").read_text()[-1200:]
-        assert len(server.calls) == 7
+        for _ in range(600):
+            if (root / "world/script-output/desktop-ready").exists():
+                break
+            assert game.poll() is None, (root / "world/test.log").read_text()[-1200:]
+            time.sleep(.075)
+        else:
+            raise TimeoutError((root / "world/test.log").read_text()[-800:])
+        association = json.loads(next((root / "factorio-mcp/threads").glob("*.json")).read_text())
+        assert association["shared"]
+        desktop_turn(env, association["thread"])
+        assert game.wait(timeout=34) == 0, (root / "world/test.log").read_text()[-1200:]
+        assert len(server.calls) == 9
+        assert "De vuelta" in json.dumps(server.calls[-1])
+        assert "Pregunta local 2" in json.dumps(server.calls[-1]) and "Desde Codex" in json.dumps(server.calls[-1])
         assert "transport-belt" in json.dumps(server.calls[1][-1])
         declined = json.dumps(server.calls[2][-1])
         assert "Player declined" in declined, declined[:500]
@@ -164,4 +230,4 @@ if __name__ == "__main__":
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         test(Path(d), srv)
         srv.shutdown()
-    print("In-game widgets, rejected batch, 28 real placements with one approval and ghosts passed")
+    print("In-game widgets, rejected batch, 28 real placements, ghosts and shared desktop turn passed")

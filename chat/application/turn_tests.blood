@@ -4,9 +4,11 @@ priv const THREAD: str = "01999999-1111-7000-aaaa-bbbbbbbbbbbb"
 priv const SAVE: str = "11111111111111111111111111111111"
 
 priv layer Existing: copilot.chat.domain.Sessions {
+    fn create(previous: str) -> Option<str> { .None }
+    fn open(thread: str) -> bool { thread == THREAD }
     fn load(save: str) -> Option<copilot.chat.domain.Association> {
         assert save == SAVE
-        .Some(copilot.chat.domain.Association { thread: THREAD, last_request: SAVE })
+        .Some(copilot.chat.domain.Association { thread: THREAD, last_request: SAVE, shared: .Some(true) })
     }
     fn save(id: str, association: copilot.chat.domain.Association) -> bool {
         assert id == SAVE && association.last_request != SAVE

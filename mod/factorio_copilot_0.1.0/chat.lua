@@ -2,7 +2,7 @@
 -- An unsent request is deliberately volatile: loading a save cannot submit a prompt.
 local review = require("review")
 local M = {}
-local dictate, last_dictation
+local open_requested, scroll_due
 local pending, last_poll, previous_status, draft
 local function state()
   storage.copilot_chat = storage.copilot_chat or {history = {}}
@@ -18,6 +18,7 @@ end
 local function status(player)
   local token = player.mod_settings["copilot-token"].value
   if #token < 24 or #token > 128 then return "unpaired" end
+  if open_requested then return "opening" end
   if pending and pending.review and pending.review.decision == nil then return "reviewing" end
   if pending then return pending.id and "thinking" or "queued" end
   if not last_poll or game.tick - last_poll > 360 then return "offline" end
@@ -26,9 +27,11 @@ end
 
 local function controls(frame)
   review.controls(frame)
-  if not frame.entry.dictate then
-    frame.entry.add{type="button", name="dictate", caption={"copilot-chat.dictate"},
-      tooltip={"copilot-chat.dictate_help"}}
+  -- Remove the obsolete widget retained in existing saves.
+  if frame.entry.dictate then frame.entry.dictate.destroy() end
+  if not frame.entry.desktop then
+    frame.entry.add{type="button", name="desktop", caption={"copilot-chat.desktop"},
+      tooltip={"copilot-chat.desktop_help"}}
   end
 end
 
@@ -46,7 +49,7 @@ local function refresh(player)
   end
   frame.status.style.font_color = ready and {0.58, 0.93, 0.7} or {1, 0.82, 0.54}
   frame.entry.send.enabled = ready
-  frame.entry.dictate.enabled = ready
+  frame.entry.desktop.enabled = ready
   frame.entry.prompt.enabled = not pending
   previous_status = current
 end
@@ -56,6 +59,13 @@ local function paragraph(list, caption)
   line.style.maximal_width = 338
   line.style.single_line = false
   line.style.rich_text_setting = defines.rich_text_setting.disabled
+end
+
+-- Layout can be stale until the next GUI pass, especially after unhiding.
+local function latest(frame)
+  if frame.review and frame.review.visible then scroll_due = nil; return end
+  frame.transcript.scroll_to_bottom()
+  scroll_due = game.tick + 2
 end
 
 local function render(player)
@@ -76,7 +86,7 @@ local function render(player)
       or message.role == "error" and {1, 0.52, 0.44} or {0.54, 0.84, 1}
     paragraph(list, message.text)
   end
-  list.scroll_to_bottom()
+  latest(frame)
   refresh(player)
 end
 
@@ -180,6 +190,7 @@ function M.toggle(player, from_key)
   button(player).number = nil
   state().unread = false
   player.opened = frame
+  latest(frame)
   -- A focused text field can consume keyboard shortcuts. Keep keyboard toggles reversible.
   if not from_key and frame.entry.prompt.enabled then frame.entry.prompt.focus() end
 end
@@ -203,21 +214,29 @@ function M.matches(id)
   return pending ~= nil and type(id) == "string" and pending.id == id
 end
 
-function M.dictation_failed(player)
+function M.watch(player, nonce)
+  if pending or game.is_multiplayer() then return {busy=true} end
+  if open_requested then
+    state().save_id = state().save_id or nonce
+    open_requested.id = open_requested.id or nonce
+  end
+  return {save_id=state().save_id, open_id=open_requested and open_requested.id, cursor=state().cursor}
+end
+
+function M.opened(player, args)
+  if not open_requested or not open_requested.id or open_requested.id ~= args.open_id
+      or state().save_id ~= args.save_id then return {accepted=false} end
+  open_requested = nil
+  refresh(player)
   local frame = player.gui.screen.copilot_panel
-  if frame and frame.visible and not pending and last_dictation then
-    frame.status.caption = {"copilot-chat.dictation_failed"}
+  if frame and frame.visible then
+    frame.status.caption = {args.success and "copilot-chat.opened" or "copilot-chat.open_failed"}
   end
   return {accepted=true}
 end
 
 function M.poll(player, nonce)
   last_poll = game.tick
-  if dictate then
-    local fresh = not pending and game.tick - dictate < 180
-    dictate = nil
-    if fresh then return {ready=false, dictate=true} end
-  end
   if not pending then return {ready = false} end
   if not pending.id then
     pending.id = nonce
@@ -287,8 +306,49 @@ function M.answer(player, args)
   if not M.matches(args.request_id) or type(args.text) ~= "string" or #args.text > 6000
       or type(args.failed) ~= "boolean" then return {accepted = false} end
   state().last_answer = args.request_id
+  local original = pending.text
   finish(player, args.failed and "error" or "codex", args.text)
+  if args.failed then
+    local frame = player.gui.screen.copilot_panel
+    if frame and frame.entry.prompt.text == "" then frame.entry.prompt.text = original
+    elseif not frame then draft = original end
+  else
+    local history = state().history
+    history[#history].local_echo = true
+  end
   return {accepted = true}
+end
+
+local function same_text(a, b)
+  if a == b then return true end
+  local shorter, longer = a, b
+  if #a > #b then shorter, longer = b, a end
+  return shorter:sub(-3) == "…" and longer:sub(1, #shorter - 3) == shorter:sub(1, -4)
+end
+
+-- Only completed turns from the locally associated conversation. No tool
+-- outputs, session IDs or other threads are accepted as chat commands.
+function M.sync(player, args)
+  local data = state()
+  if pending or not data.save_id or args.save_id ~= data.save_id or type(args.cursor) ~= "string"
+      or #args.cursor > 80 or type(args.prompt) ~= "string" or type(args.text) ~= "string"
+      or #args.prompt > 2000 or #args.text > 6000 then return {accepted=false} end
+  if data.cursor == args.cursor then return {accepted=true} end
+  if (data.cursor or "") ~= args.previous then return {accepted=false} end
+  data.cursor = args.cursor
+  if args.skip then return {accepted=true} end
+  for i, item in ipairs(data.history) do
+    local question = data.history[i-1]
+    if item.local_echo and question and question.role == "you"
+        and same_text(question.text, args.prompt) and same_text(item.text, args.text) then
+      item.local_echo = nil
+      return {accepted=true}
+    end
+  end
+  push("you", args.prompt)
+  push("codex", args.text)
+  update_review(player, true)
+  return {accepted=true}
 end
 
 local function interact(event)
@@ -311,12 +371,11 @@ local function interact(event)
       proposal.decision = element.name == "approve"
       render(player)
     end
-  elseif element.name == "dictate" and status(player) == "ready" then
+  elseif element.name == "desktop" and status(player) == "ready" then
     local frame = player.gui.screen.copilot_panel
-    if frame and frame.visible and (not last_dictation or game.tick - last_dictation >= 180) then
-      dictate, last_dictation = game.tick, game.tick
-      frame.entry.prompt.focus()
-      frame.status.caption = {"copilot-chat.paste"}
+    if frame and frame.visible then
+      open_requested = {tick=game.tick}
+      refresh(player)
     end
   elseif element.name == "send" then M.submit(player) end
 end
@@ -329,9 +388,17 @@ end)
 script.on_event(defines.events.on_gui_click, interact)
 script.on_event(defines.events.on_gui_confirmed, interact)
 script.on_event(defines.events.on_gui_closed, interact)
+script.on_nth_tick(2, function()
+  if not scroll_due or game.tick < scroll_due then return end
+  scroll_due = nil
+  local player = game.connected_players[1]
+  local frame = player and player.gui.screen.copilot_panel
+  if frame and frame.visible and not frame.review.visible then frame.transcript.scroll_to_bottom() end
+end)
+
 script.on_nth_tick(30, function()
   if game.is_multiplayer() then
-    pending, dictate = nil, nil
+    pending, open_requested = nil, nil
     for _, player in pairs(game.connected_players) do
       if player.gui.top.copilot_toggle then player.gui.top.copilot_toggle.destroy() end
       if player.gui.screen.copilot_toggle then player.gui.screen.copilot_toggle.destroy() end
@@ -342,6 +409,7 @@ script.on_nth_tick(30, function()
   local player = game.connected_players[1]
   if not player then return end
   if not player.gui.screen.copilot_toggle then button(player) end
+  if open_requested and game.tick - open_requested.tick > 1200 then open_requested = nil end
   if pending and pending.review and not review.current(pending.review, player) then
     pending.review = nil
     update_review(player)

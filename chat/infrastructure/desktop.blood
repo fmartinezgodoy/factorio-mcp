@@ -1,0 +1,213 @@
+namespace copilot.chat.infrastructure
+
+// Keep a single read-only history client. Never subscribe to other threads.
+// Thread creation runs in a short-lived client so its writer lock is released
+// before either the desktop or the per-turn Factorio client resumes it.
+priv fn server() -> Option<std.sys.IoChild> needs { std.sys.Process } {
+    let cmd = std.sys.command("codex")
+    cmd.args = ["app-server", "--stdio", "--disable", "apps", "--disable", "shell_tool",
+        "-c", "mcp_servers={}", "-c", "web_search=\"disabled\""]
+    let options = std.sys.SpawnOptions.piped()
+    options.stderr = .Null
+    let child = std.sys.spawn_io(cmd, options) ?? return .None
+    let init = r#"{"clientInfo":{"name":"factorio_panel","version":"0.1.0"}}"#
+    if rpc(mut child, "initialize", init).is_none() {
+        std.sys.IoChild.abort(move child)
+        return .None
+    }
+    child.write_all("{\"method\":\"initialized\"}\n") catch {
+        std.sys.IoError { .. } => {
+            std.sys.IoChild.abort(move child)
+            return .None
+        },
+    }
+    .Some(move child)
+}
+
+/// One outstanding JSONL request. Ignore notifications, never forward tool calls.
+priv fn rpc(mut child: std.sys.IoChild, method: str, params: str) -> Option<str> {
+    let command = "{\"id\":1,\"method\":\"$method\",\"params\":$params}\n"
+    child.write_all(command) ?? return .None
+    let buffer = std.bytes.Bytes.new()
+    while buffer.len() < 2097152 {
+        let count = child.read_stdout_within(mut buffer, 5_000_000_000) ?? return .None
+        if count == 0 { return .None }
+        if buffer.view_of()[buffer.len() - 1] != 10 { continue }
+        let output = buffer.to_str() ?? return .None
+        for line in output.lines() {
+            let doc = std.json.Cursor.new(line)
+            if (doc.u64_or("id", 0) ?? 0) != 1 || (try doc.field("method")).is_ok() { continue }
+            let result = doc.field("result") ?? return .None
+            return .Some(std.text.from_utf8_slice(result.raw() ?? return .None) ?? return .None)
+        }
+        buffer.clear()
+    }
+    .None
+}
+
+priv fn start(mut child: std.sys.IoChild, previous: str) -> Option<str> {
+    let result = if previous.is_empty() {
+        rpc(mut child, "thread/start", r#"{"sandbox":"read-only"}"#)
+    } else {
+        if !copilot.chat.domain.valid_thread(previous) { return .None }
+        rpc(mut child, "thread/fork", "{\"threadId\":\"$previous\",\"sandbox\":\"read-only\",\"excludeTurns\":true}")
+    }
+    let raw = result ?? return .None
+    let info = std.json.Cursor.new(raw).field("thread") ?? return .None
+    let id = info.str_or("id", "") ?? return .None
+    if !copilot.chat.domain.valid_thread(id) { return .None }
+    let short = id[28..36].clone()
+    let name = "{\"threadId\":\"$id\",\"name\":\"Factorio · $short\"}"
+    let _ = rpc(mut child, "thread/name/set", name) ?? return .None
+    .Some(id)
+}
+
+pub fn create_thread(previous: str) -> Option<str> needs { std.sys.Process } {
+    let child = server() ?? return .None
+    let id = start(mut child, previous)
+    child.close_stdin()
+    let status = std.sys.IoChild.close_exit(move child) ?? return .None
+    if status != .Code(0) { return .None }
+    id
+}
+
+priv fn extract(turn: std.json.Cursor) -> Option<copilot.chat.domain.Turn> {
+    if (turn.str_or("status", "") ?? "") != "completed" { return .None }
+    let cursor = turn.str_or("id", "") ?? return .None
+    if !copilot.chat.domain.valid_thread(cursor) { return .None }
+    let items = turn.field("items") ?? return .None
+    let prompt = ""
+    let text = ""
+    while (items.next_elem() ?? return .None) is .Some(item) {
+        match item.str_or("type", "") ?? "" {
+            "userMessage" => {
+                let content = item.field("content") ?? continue
+                while (content.next_elem() ?? return .None) is .Some(part) {
+                    if (part.str_or("type", "") ?? "") == "text" {
+                        if !prompt.is_empty() { prompt.push("\n") }
+                        prompt.push(part.str_or("text", "") ?? "")
+                    }
+                }
+            },
+            "agentMessage" => {
+                let phase = item.str_or("phase", "") ?? ""
+                if phase.is_empty() || phase == "final_answer" { text = item.str_or("text", "") ?? "" }
+            },
+            _ => (),
+        }
+    }
+    if prompt.trim().is_empty() || text.trim().is_empty() { return .None }
+    .Some(copilot.chat.domain.Turn { cursor, prompt, text })
+}
+
+priv fn recent(raw: str, cursor: str) -> Vec<copilot.chat.domain.Turn> {
+    let results: Vec<copilot.chat.domain.Turn> = []
+    let data = std.json.Cursor.new(raw).field("data") ?? return results
+    while (data.next_elem() ?? .None) is .Some(entry) {
+        if (entry.str_or("id", "") ?? "") == cursor { break }
+        if extract(entry) is .Some(turn) { results.push(move turn) }
+        if results.len() >= 6 { break }
+    }
+    results
+}
+
+@derive(std.Json)
+priv struct Update {
+    save_id: str
+    previous: str
+    cursor: str
+    prompt: str
+    text: str
+    skip: bool
+}
+
+priv fn bounded(value: str, limit: u64) -> str {
+    if value.len() <= limit { return value.clone() }
+    let end = value.floor_char_boundary(limit - 3)
+    let part = value[0..end].clone()
+    part.push("…")
+    part
+}
+
+priv fn send_turn(save: str, previous: str, turn: copilot.chat.domain.Turn) -> bool
+    needs { copilot.infrastructure.Bridge }
+{
+    let legacy = turn.prompt.starts_with("Estás en el panel de Factorio.") && turn.prompt.contains("Mensaje del jugador:")
+    let limit: u64 = 5000
+    while limit >= 128 {
+        let packet = std.json.encode(Update {
+            save_id: save.clone(), previous: previous.clone(), cursor: turn.cursor.clone(),
+            prompt: bounded(turn.prompt, std.num.min(1800, limit)), text: bounded(turn.text, limit), skip: legacy,
+        })
+        if packet.len() <= 7600 {
+            let raw = copilot.infrastructure.Bridge.call("chat_sync", packet)
+            return std.json.Cursor.new(raw).bool_or("accepted", false) ?? false
+        }
+        limit = limit / 2
+    }
+    false
+}
+
+priv fn sync(mut child: std.sys.IoChild) -> bool
+    needs { copilot.chat.domain.Sessions, copilot.infrastructure.Bridge }
+{
+    let raw = copilot.infrastructure.Bridge.call("chat_watch", "{}")
+    let info = std.json.Cursor.new(raw)
+    let save = info.str_or("save_id", "") ?? ""
+    if !copilot.chat.domain.valid_key(save) { return true }
+    let open_id = info.str_or("open_id", "") ?? ""
+    let opening = copilot.chat.domain.valid_key(open_id)
+    let linked = copilot.chat.application.shared(save, opening)
+    if opening {
+        let success = match linked {
+            .Some(id) => copilot.chat.domain.Sessions.open(id),
+            .None => false,
+        }
+        let ack = "{\"save_id\":\"$save\",\"open_id\":\"$open_id\",\"success\":$success}"
+        let _ = copilot.infrastructure.Bridge.call("chat_opened", ack)
+    }
+    let thread = linked ?? return true
+    let cursor = info.str_or("cursor", "") ?? ""
+    let query = "{\"threadId\":\"$thread\",\"itemsView\":\"summary\",\"sortDirection\":\"desc\",\"limit\":8}"
+    let output = rpc(mut child, "thread/turns/list", query) ?? return false
+    let turns = recent(output, cursor)
+    while !turns.is_empty() {
+        let turn = turns.pop() ?? break
+        if !send_turn(save, cursor, turn) { break }
+        cursor = turn.cursor.clone()
+    }
+    true
+}
+
+pub fn listen() needs { copilot.chat.domain.Panel, copilot.chat.domain.Sessions, copilot.infrastructure.Bridge, std.sys.Clock, std.sys.Process } {
+    let previous: Option<copilot.chat.domain.Answer> = .None
+    while true {
+        let .Some(child) = server() else {
+            let _ = copilot.chat.application.step(mut previous)
+            std.sys.Clock.sleep(std.time.millis(2000))
+            continue
+        }
+        let cycle: u64 = 0
+        loop {
+            if copilot.chat.application.step(mut previous) { cycle = 0 }
+            else if cycle == 0 && !sync(mut child) { break }
+            cycle = (cycle + 1) % 3
+            std.sys.Clock.sleep(std.time.millis(750))
+        }
+        std.sys.IoChild.abort(move child)
+        std.sys.Clock.sleep(std.time.millis(1500))
+    }
+}
+
+test "only finished player and assistant messages after the known turn reach Factorio" {
+    let page = r#"{"data":[{"id":"01999999-1111-7000-aaaa-bbbbbbbbbbb3","status":"inProgress","items":[]},{"id":"01999999-1111-7000-aaaa-bbbbbbbbbbb2","status":"completed","items":[{"type":"userMessage","content":[{"type":"text","text":"Hola"},{"type":"image","url":"private"}]},{"type":"agentMessage","phase":"commentary","text":"working"},{"type":"mcpToolCall","text":"secret"},{"type":"agentMessage","phase":"final_answer","text":"Listo"}]},{"id":"01999999-1111-7000-aaaa-bbbbbbbbbbb1","status":"completed","items":[]}]}"#
+    let result = recent(page, "01999999-1111-7000-aaaa-bbbbbbbbbbb1")
+    assert result.len() == 1 && result[0].prompt == "Hola" && result[0].text == "Listo"
+    assert recent(page, result[0].cursor).is_empty()
+    assert bounded("Hola 🛠", 8) == "Hola …"
+}
+
+test "preserve legacy local links without accepting a thread supplied by the game" {
+    let link = std.json.decode<copilot.chat.domain.Association>(r#"{"thread":"01999999-1111-7000-aaaa-bbbbbbbbbbb1","last_request":"before"}"#)?
+    assert link.shared.is_none() && link.last_request == "before"
+}

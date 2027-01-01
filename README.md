@@ -20,11 +20,11 @@ Las veces siguientes alcanza con abrir la partida y ejecutar `./play --chat`. Pa
 
 ## Chat dentro del juego
 
-El mismo atajo minimiza el panel al ícono y lo restaura con el borrador y la posición intactos. Al abrir con el teclado, el campo de texto espera un clic para que puedas volver a pulsar el atajo enseguida. Al abrir desde el ícono podés escribir directamente. Para cambiar el atajo, buscá **Mostrar o minimizar el chat de Codex** en **Ajustes → Controles**. Podés mover el panel por la barra de título, cerrarlo y seguir jugando. El botón muestra un aviso si llegó una respuesta mientras estaba minimizado o cerrado. Se procesa un mensaje por vez. El juego debe estar corriendo para intercambiar datos. Los mensajes tienen un límite de 1600 bytes y las respuestas se recortan a 6000 bytes como máximo.
+El mismo atajo minimiza el panel al ícono y lo restaura en el último mensaje, con el borrador y la posición del panel intactos. Si hay una aprobación pendiente, muestra primero el encabezado de la solicitud. Al abrir con el teclado, el campo de texto espera un clic para que puedas volver a pulsar el atajo enseguida. Al abrir desde el ícono podés escribir directamente. Para cambiar el atajo, buscá **Mostrar o minimizar el chat de Codex** en **Ajustes → Controles**. Podés mover el panel por la barra de título, cerrarlo y seguir jugando. El botón muestra un aviso si llegó una respuesta mientras estaba minimizado o cerrado. Se procesa un mensaje por vez. El juego debe estar corriendo para intercambiar datos. Los mensajes tienen un límite de 1600 bytes y las respuestas se recortan a 6000 bytes como máximo.
 
-- **Sesión por partida.** El primer envío crea un hilo independiente con `codex exec`. Cada nuevo mensaje lo retoma con `codex exec resume`. Se muestra la respuesta final. El proceso de Codex termina después de cada turno. El panel no refleja otras sesiones de la app de escritorio ni de la terminal.
+- **Sesión por partida.** El primer envío en una partida nueva crea un hilo local de Codex llamado **Factorio · …**. El panel y la app comparten ese hilo. Los envíos desde el juego usan `codex exec resume` y el puente consulta el historial con [Codex App Server](https://learn.chatgpt.com/docs/app-server).
 - **Historial.** El save contiene los últimos 12 mensajes y una clave de asociación. Las copias de un save ya vinculado comparten hilo en la misma Mac. La relación con el ID de Codex se guarda localmente en `threads/` junto a la clave de vinculación. El historial completo lo gestiona la CLI. Al compartir el save también compartís los mensajes visibles.
-- **Acceso.** Usá una CLI autenticada (`codex login status`). Los mensajes y los resultados consultados se envían a Codex con tu cuenta. Cada turno se ejecuta con configuración aislada, sin herramientas de shell ni apps y con el MCP local. Los pedidos de cambio se revisan dentro del juego. Para limitar el chat a consultas, ejecutá `FACTORIO_MODE=advisor ./play --chat`.
+- **Acceso.** Usá una CLI autenticada (`codex login status`). Los mensajes y los resultados consultados se envían a Codex con tu cuenta. Cada turno iniciado desde el juego se ejecuta con configuración aislada, sin herramientas de shell ni apps y con el MCP local. Los pedidos de cambio se revisan dentro del juego. Para limitar el chat a consultas, ejecutá `FACTORIO_MODE=advisor ./play --chat`.
 - **Interrupciones.** Un turno vence después de cuatro minutos de ejecución de la CLI. Si recargás, se descarta el envío pendiente y el mod rechaza las acciones de ese turno. Revisá el estado del juego antes de pedir que se repita un cambio.
 
 ### Aprobar un pedido
@@ -37,9 +37,13 @@ El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, 
 
 Si el motor rechaza una colocación durante la ejecución, el lote se detiene. Las piezas ya instaladas se conservan. Revisá `placed`, `complete`, `consumed` y, si corresponde, `failed_index` antes de preparar lo que falta.
 
-### Dictado de Codex en Mac
+### Escribir desde Codex en Mac
 
-**Dictar ↗** abre [un cuadro nuevo de la app](https://learn.chatgpt.com/docs/reference/commands) mediante `codex://threads/new`. Seleccioná [Dictar](https://learn.chatgpt.com/docs/prompting), hablá y copiá la transcripción **sin enviarla en la app**. Volvé a Factorio, pegala con **⌘V**, revisala y pulsá **Enter**. La conversación sigue en el hilo de la partida. Este acceso requiere la app de escritorio con dictado habilitado. La interfaz disponible no devuelve la transcripción al mod automáticamente. El puente no usa el micrófono, modelos de voz locales ni acceso al portapapeles para esta función.
+1. Mantené abierto `./play --chat` y pulsá **Codex ↗** en el panel. El botón [abre el hilo asociado](https://learn.chatgpt.com/docs/reference/commands) en la app de escritorio. Para partidas con un hilo antiguo de `exec`, la primera apertura crea una copia normal con su historial y usa esa copia en adelante. Conserva el original.
+2. Escribí en ese hilo de la app. Al terminar el turno, el texto de tu mensaje y la respuesta final llegan a la partida, incluso con el panel minimizado. El puente revisa los últimos turnos cada pocos segundos. No copia imágenes, llamadas a herramientas ni comentarios de progreso. El panel conserva hasta seis intercambios recientes y recorta los textos largos. No compartas datos sensibles en el hilo si vas a distribuir el save.
+3. Para volver a escribir desde Factorio, esperá a que termine el turno de la app. Codex admite un solo escritor por hilo. Si la app sigue reteniendo la sesión, cerrá el hilo o salí de la app y volvé a enviar el borrador después de revisar la partida. El puente no reenvía automáticamente un mensaje fallido.
+
+La app de escritorio usa sus propios permisos y herramientas. Compartir el historial no registra el MCP de Factorio en la app. Para inspeccionar el mundo o pedir acciones con aprobación en el juego, enviá el pedido desde el panel. Si el puente está apagado o la partida en pausa, la sincronización espera a que vuelvan a estar disponibles. El botón de escritorio usa `/usr/bin/open` en macOS.
 
 ## Permisos
 
