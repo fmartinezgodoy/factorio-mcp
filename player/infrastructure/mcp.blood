@@ -1,0 +1,12 @@
+namespace copilot.player.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
+    tools.push(copilot.infrastructure.tool(
+        "teleport", r#"Emergency only. Confirm with player. Move to a safe visible destination on this surface once per 108000 game ticks."#,
+        r#"{"type":"object","properties":{"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"confirm":{"type":"boolean","const":true}},"required":["x","y","confirm"],"additionalProperties":false}"#, false,
+    )?)
+}
+
+pub fn teleport(raw: str) -> str needs { copilot.player.domain.Port } fails { std.json.Bad } {
+    copilot.player.application.teleport(std.json.decode<copilot.player.domain.Destination>(raw)?)
+}

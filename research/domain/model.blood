@@ -1,0 +1,13 @@
+namespace copilot.research.domain
+
+@derive(std.Json)
+pub struct Research {
+    @std.Json(omit_empty: true)
+    pub recipe: Option<str>
+    @std.Json(omit_empty: true)
+    pub technology: Option<str>
+}
+
+pub service Port {
+    fn research(q: Research) -> str
+}

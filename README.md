@@ -1,0 +1,90 @@
+# Factorio MCP
+
+Un copiloto para partidas individuales de Factorio 2.1. El servidor nativo en [Blood](https://github.com/anomalyco/blood) expone herramientas MCP por HTTP. Un mod Lua consulta el mundo y ejecuta las acciones mediante la [API de Factorio](https://lua-api.factorio.com/latest/classes/LuaHelpers.html#recv_udp). Ambos procesos se comunican por UDP local. No hace falta abrir un servidor multijugador ni editar el save.
+
+> «Revisá mis hornos. Quiero 15 placas de hierro por segundo. Calculá cuántos necesito, buscá espacio visible y mostrame el costo antes de colocar nada».
+
+Con la receta base y hornos de piedra, `plan_production` calcula 48 hornos y 15 minerales por segundo. El asistente propone la distribución. El juego valida cada ubicación y devuelve los materiales faltantes. Podés recibir el plano en el cursor, dejar fantasmas para los robots o construir una entidad por vez con tu inventario.
+
+## Jugar en macOS con Steam y Codex CLI
+
+Probado con Factorio 2.1.28, Blood 0.0.30, Apple Silicon y Codex CLI. Instalar Blood y las herramientas de desarrollo de Apple si vas a compilar desde el código fuente. La primera compilación descarga las dependencias oficiales de Blood fijadas en `package.lock`.
+
+1. Con Factorio cerrado, entrá al repositorio y ejecutá `./play --check`. Compila si falta el binario, genera una clave local y muestra las opciones de lanzamiento con la ruta exacta.
+2. En Steam, abrí **Factorio → Propiedades → General → Opciones de lanzamiento**. Agregá la línea que comienza con `--mod-directory`. Conservá las opciones previas compatibles. Esa carpeta separa el mod de tu directorio habitual de mods.
+3. Iniciá Factorio y verificá que **Factorio MCP Copilot** esté activo. Creá una partida nueva. Los [logros de partidas con mods](https://wiki.factorio.com/Achievements) se registran por separado y no se sincronizan con Steam.
+4. Ejecutá `./play --pair`. Copia la clave al portapapeles. Pegala en **Ajustes de mods → Por jugador → Clave de vinculación local** y aplicá los cambios. Volvé al personaje y dejá correr el juego.
+5. Ejecutá `./play` y pulsá Enter. Se abre una sesión de Codex CLI con Factorio configurado solo para esa sesión. Probá con «¿Qué tengo en el inventario y qué estoy investigando?». El servidor se apaga al salir de Codex.
+
+Las veces siguientes alcanza con abrir la partida y ejecutar `./play`. Después de actualizar el código, recompilá con `blood build -o ./copilot` y reiniciá el juego. Para volver a tu configuración habitual, quitá de Steam las dos opciones que agregaste antes de abrir otra partida. El directorio de partidas guardadas se comparte.
+
+## Permisos
+
+| Comando | Herramientas habilitadas en el servidor |
+| --- | --- |
+| `FACTORIO_MODE=advisor ./play` | Inspección, cálculo y previsualización |
+| `FACTORIO_MODE=architect ./play` | Lo anterior más entrega de planos y colocación de fantasmas |
+| `./play` | Modo `builder` por defecto. Suma construcción desde inventario y TP de emergencia |
+| `FACTORIO_ALLOW_LUA=1 ./play` | Agrega Lua de lectura al modo elegido. Requiere además la opción del mod |
+
+Las herramientas con `confirm` exigen el booleano `true`. Es una señal que envía el cliente MCP. El mod no muestra un diálogo de aprobación. Para restringir el acceso de un agente, elegí el modo adecuado antes de iniciar el proceso. No compartas la clave con programas ajenos. Quien tenga acceso directo a UDP y a la clave puede saltarse el catálogo HTTP. Las reglas del juego se comprueban también en Lua.
+
+## Herramientas
+
+| Herramienta | Argumentos y efecto |
+| --- | --- |
+| `inspect_inventory` | Posición, superficie, tick, objetos por calidad y cooldown restante |
+| `inspect_area` | `x` e `y` opcionales, `radius` de 1 a 32 y filtro `name`. Devuelve entidades propias y neutrales visibles |
+| `inspect_machine` | `x`, `y`. Estado, energía, inventarios, fluidos y receta según corresponda |
+| `research` | `recipe` o `technology` opcionales. Sin filtros devuelve progreso y opciones |
+| `production` | `item`. Producción y consumo por minuto en la superficie actual, calidad normal |
+| `plan_production` | `machine`, `recipe`, `product`, `per_second`. Capacidad teórica e insumos. Supone suministro continuo, sin módulos, bonus, combustible ni transporte |
+| `preview_blueprint` | `entities`. Valida el plano, calcula el costo y exporta una cadena si cabe en 4096 bytes |
+| `deliver_blueprint` | `entities`. Entrega el plano al cursor vacío |
+| `place_ghosts` | `entities`, `confirm`. Los robots pueden empezar en el acto. Verificá `placed` y `complete` |
+| `build_entity` | `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del personaje, con cursor vacío |
+| `teleport` | `x`, `y`, `confirm`. Destino visible y libre en la misma superficie, fuera de vehículos. Cada salto exitoso inicia 108 000 ticks de espera guardados por jugador, 30 minutos a 60 ticks/s. La pausa detiene el reloj |
+| `run_lua` | `code`, `confirm`. Desactivada por defecto. Hasta 512 bytes y 100 tokens sobre copias de datos de jugador, inventario e investigación |
+
+### Planos y Lua
+
+Usá identificadores internos y centros absolutos de casilla. Para dimensiones impares usá medio entero y para pares un entero. Las direcciones norte, este, sur y oeste corresponden a 0, 4, 8 y 12. Ejemplo de entrada para `preview_blueprint` en terreno despejado y visible.
+
+```json
+{
+  "entities": [
+    {"name": "transport-belt", "x": 6.5, "y": 1.5, "direction": 4},
+    {"name": "transport-belt", "x": 7.5, "y": 1.5, "direction": 4}
+  ]
+}
+```
+
+Se admite `recipe` en ensambladoras y `belt_type` en cintas subterráneas. Límite de 128 entidades en 256 × 256 casillas y 8192 bytes por paquete, incluyendo cabeceras de la aplicación. Dividí planos grandes. Se exigen recetas estándar desbloqueadas con el mismo nombre que el objeto. Los diseños especiales, los circuitos cableados y la configuración de trenes quedan fuera del formato. El recurso MCP `factorio://blueprints/guide` explica las convenciones al agente.
+
+El Lua excepcional admite variables locales separadas con punto y coma, operaciones aritméticas, comparaciones, `ceil`, `floor`, `sqrt` y `abs`. Ejemplo para calcular cuántos pares de placas tenés. Los nombres de ítem suman todas las calidades.
+
+```lua
+local plates = inventory["iron-plate"] or 0; return floor(plates / 2)
+```
+
+El entorno solo expone esas funciones y datos de `player`, `research` e `inventory`. Rechaza bucles, acceso a `game` y cambios del mundo. Desactivá el ajuste del mod cuando termines.
+
+## Otros clientes MCP
+
+Compilá con `blood build -o ./copilot`. Configurá en el cliente Streamable HTTP la URL `http://127.0.0.1:8765/mcp` y autenticación Bearer con la misma clave del mod. Iniciá `./copilot` con `FACTORIO_TOKEN` en el entorno. Usá una clave aleatoria exclusiva de 24 a 128 caracteres ASCII imprimibles sin espacios. El lanzador guarda la suya en `~/Library/Application Support/factorio-mcp/token` o bajo `$XDG_CONFIG_HOME` si está definido. Los ajustes de Factorio son legibles por otros mods. Usá solo mods de confianza y mantené ambos puertos en loopback.
+
+Los puertos se cambian con `MCP_PORT` y `FACTORIO_PORT`. El segundo debe coincidir con `--enable-lua-udp 34199` en Steam. Si el usuario pausa el juego o está en una cinemática, el servidor puede agotar su espera de tres segundos. **Una acción pendiente todavía puede ejecutarse al volver al juego.** Inspeccioná el estado antes de reenviarla. Si ves `truncated`, reducí el radio o filtrá por nombre.
+
+## Desarrollo
+
+Leé [AGENTS.md](AGENTS.md) para la arquitectura por verticales. Los dos tests de Python usan solo la biblioteca estándar, el ejecutable del juego y un escenario temporal con configuración y mods aislados. Las pruebas de Lua con dobles se pueden correr por separado con `lua tests/mod.lua` en Lua 5.2.
+
+```sh
+blood check
+blood lint
+blood test
+blood build -o ./copilot
+export FACTORIO_BIN="$HOME/Library/Application Support/Steam/steamapps/common/Factorio/factorio.app/Contents/MacOS/factorio"
+python3 tests/live_game.py
+python3 tests/http_game.py
+```

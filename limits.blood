@@ -1,0 +1,14 @@
+namespace copilot
+
+pub fn valid_direction(direction: Option<u64>) -> bool {
+    let value = direction ?? 0
+    value <= 12 && value % 4 == 0
+}
+
+pub fn valid_name(value: str) -> bool {
+    !value.trim().is_empty() && value.len() <= 200
+}
+
+pub fn in_bounds(x: f64, y: f64) -> bool {
+    x > -1000000.0 && x < 1000000.0 && y > -1000000.0 && y < 1000000.0
+}

@@ -1,0 +1,76 @@
+namespace copilot
+
+pub fn catalog(mode: Mode, enable_lua: bool) -> mcp.Catalog fails { mcp.Error } {
+    let tools: Vec<mcp.Tool> = []
+    copilot.factory.infrastructure.register(mut tools)?
+    copilot.inventory.infrastructure.register(mut tools)?
+    copilot.production.infrastructure.register(mut tools)?
+    copilot.research.infrastructure.register(mut tools)?
+    copilot.blueprints.infrastructure.register(mut tools, mode != .Advisor)?
+    if mode == .Builder {
+        copilot.construction.infrastructure.register(mut tools)?
+        copilot.player.infrastructure.register(mut tools)?
+    }
+    if enable_lua { copilot.lua.infrastructure.register(mut tools)? }
+    let guide = mcp.Resource {
+        uri: copilot.blueprints.infrastructure.GUIDE_URI,
+        name: "Factorio blueprint placement", mime_type: .Some("text/plain"),
+    }
+    mcp.Catalog.new(mcp.Catalog.Spec { tools, resources: .Static { items: [move guide] } })?
+}
+
+pub fn dispatch(name: str, raw: str) -> str
+    needs {
+        copilot.factory.domain.Port,
+        copilot.inventory.domain.Port,
+        copilot.production.domain.Port,
+        copilot.research.domain.Port,
+        copilot.blueprints.domain.Port,
+        copilot.construction.domain.Port,
+        copilot.player.domain.Port,
+        copilot.lua.domain.Port,
+    }
+    fails { std.json.Bad }
+{
+    match name {
+        "inspect_area" => copilot.factory.infrastructure.inspect_area(raw)?,
+        "inspect_machine" => copilot.factory.infrastructure.inspect_machine(raw)?,
+        "inspect_inventory" => copilot.inventory.infrastructure.inspect_inventory(raw)?,
+        "plan_production" => copilot.production.infrastructure.plan_production(raw)?,
+        "production" => copilot.production.infrastructure.production(raw)?,
+        "research" => copilot.research.infrastructure.research(raw)?,
+        "preview_blueprint" => copilot.blueprints.infrastructure.preview_blueprint(raw)?,
+        "deliver_blueprint" => copilot.blueprints.infrastructure.deliver_blueprint(raw)?,
+        "place_ghosts" => copilot.blueprints.infrastructure.place_ghosts(raw)?,
+        "build_entity" => copilot.construction.infrastructure.build_entity(raw)?,
+        "teleport" => copilot.player.infrastructure.teleport(raw)?,
+        "run_lua" => copilot.lua.infrastructure.run_lua(raw)?,
+        _ => "ERROR: unknown tool",
+    }
+}
+
+pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random }
+    fails { mcp.Error, mcp.http.Error, std.sys.IoError, http.RouteConflict }
+{
+    let session = mcp.Session.Config.new("factorio-mcp", "0.1.0")
+    session.instructions = .Some("Use visible areas only. Preview before building. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
+    let server = mcp.http.Server.new(mcp.http.Server.Config {
+        session, max_message_bytes: 32768, max_sessions: 8, max_streams: 12,
+    }, catalog(config.mode, config.enable_lua)?)?
+    let state = std.sync.Shared.new_mutex(move server)
+    defer { std.sync.Shared.release_mutex(move state) }
+    provide {
+        copilot.infrastructure.Local(config.udp_port, config.token),
+        copilot.factory.infrastructure.Factorio,
+        copilot.inventory.infrastructure.Factorio,
+        copilot.production.infrastructure.Factorio,
+        copilot.research.infrastructure.Factorio,
+        copilot.blueprints.infrastructure.Factorio,
+        copilot.construction.infrastructure.Factorio,
+        copilot.player.infrastructure.Factorio,
+        copilot.lua.infrastructure.Factorio,
+        copilot.infrastructure.Http(state, config.token),
+    } {
+        http.serve_with(config.http_port, http.ServeOptions { max_conns: 12 }, { _ => .Continue })?
+    }
+}

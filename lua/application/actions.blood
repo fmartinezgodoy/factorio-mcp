@@ -1,0 +1,7 @@
+namespace copilot.lua.application
+
+pub fn run_lua(q: copilot.lua.domain.Expression) -> str needs { copilot.lua.domain.Port } {
+    if !q.confirm { return "ERROR: explicit confirmation required" }
+    if q.code.is_empty() || q.code.len() > 512 { return "ERROR: expected 1 to 512 bytes of Lua" }
+    copilot.lua.domain.Port.run_lua(q)
+}

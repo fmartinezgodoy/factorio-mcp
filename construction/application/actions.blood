@@ -1,0 +1,9 @@
+namespace copilot.construction.application
+
+pub fn build_entity(q: copilot.construction.domain.Building) -> str needs { copilot.construction.domain.Port } {
+    if !q.confirm { return "ERROR: explicit confirmation required" }
+    if !copilot.in_bounds(q.x, q.y) { return "ERROR: outside map limits" }
+    if !copilot.valid_name(q.name) { return "ERROR: invalid name" }
+    if !copilot.valid_direction(q.direction) { return "ERROR: invalid direction" }
+    copilot.construction.domain.Port.build_entity(q)
+}

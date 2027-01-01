@@ -1,0 +1,26 @@
+namespace copilot.production.application
+
+priv layer Smelter: copilot.production.domain.Port {
+    fn production(q: copilot.production.domain.Product) -> str { q.item.clone() }
+    fn recipe(q: copilot.production.domain.Target) -> copilot.production.domain.Recipe {
+        assert q.recipe == "iron-plate"
+        copilot.production.domain.Recipe {
+            seconds: 3.2, speed: 1.0, output: 1.0,
+            ingredients: [copilot.production.domain.Ingredient { name: "iron-ore", amount: 1.0 }],
+        }
+    }
+}
+
+test "round up machine count while sizing inputs for the target" {
+    provide { Smelter } {
+        let target = copilot.production.domain.Target {
+            machine: "stone-furnace", recipe: "iron-plate", product: "iron-plate", per_second: 1.0,
+        }
+        let result = plan(target)?
+        assert result.machines == 4
+        assert result.capacity_per_second == 1.25
+        assert result.inputs_per_second_at_target.get("iron-ore")? == 1.0
+        target.per_second = 0.0
+        assert (try plan(target)).is_err()
+    }
+}

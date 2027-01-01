@@ -1,0 +1,21 @@
+namespace copilot.factory.application
+
+priv layer Nearby: copilot.factory.domain.Port {
+    fn inspect_area(q: copilot.factory.domain.Area) -> str {
+        assert q.radius == .Some(5)
+        "nearby"
+    }
+    fn inspect_machine(q: copilot.factory.domain.Machine) -> str { std.json.encode(q) }
+}
+
+test "require a complete center and bounded radius" {
+    provide { Nearby } {
+        let q = copilot.factory.domain.Area { x: .None, y: .None, name: .None, radius: .Some(5) }
+        assert inspect_area(q) == "nearby"
+        q.x = .Some(3.0)
+        assert inspect_area(q).starts_with("ERROR:")
+        q.y = .Some(1.0)
+        q.radius = .Some(80)
+        assert inspect_area(q).starts_with("ERROR:")
+    }
+}

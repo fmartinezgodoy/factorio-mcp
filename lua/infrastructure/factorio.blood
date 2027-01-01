@@ -1,0 +1,7 @@
+namespace copilot.lua.infrastructure
+
+pub layer Factorio: copilot.lua.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn run_lua(q: copilot.lua.domain.Expression) -> str {
+        copilot.infrastructure.Bridge.call("run_lua", std.json.encode(q))
+    }
+}

@@ -1,0 +1,12 @@
+namespace copilot.player.domain
+
+@derive(Copy, std.Json)
+pub struct Destination {
+    pub x: f64
+    pub y: f64
+    pub confirm: bool
+}
+
+pub service Port {
+    fn teleport(q: Destination) -> str
+}

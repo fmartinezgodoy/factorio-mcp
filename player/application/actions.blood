@@ -1,0 +1,7 @@
+namespace copilot.player.application
+
+pub fn teleport(q: copilot.player.domain.Destination) -> str needs { copilot.player.domain.Port } {
+    if !q.confirm { return "ERROR: explicit confirmation required" }
+    if !copilot.in_bounds(q.x, q.y) { return "ERROR: outside map limits" }
+    copilot.player.domain.Port.teleport(q)
+}

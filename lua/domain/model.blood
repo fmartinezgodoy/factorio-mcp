@@ -1,0 +1,11 @@
+namespace copilot.lua.domain
+
+@derive(std.Json)
+pub struct Expression {
+    pub code: str
+    pub confirm: bool
+}
+
+pub service Port {
+    fn run_lua(q: Expression) -> str
+}

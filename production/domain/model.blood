@@ -1,0 +1,45 @@
+namespace copilot.production.domain
+
+@derive(std.Json)
+pub struct Product {
+    pub item: str
+}
+
+pub service Port {
+    fn production(q: Product) -> str
+    fn recipe(q: Target) -> Recipe fails { Unavailable }
+}
+
+@derive(std.Json)
+pub struct Target {
+    pub recipe: str
+    pub machine: str
+    pub product: str
+    pub per_second: f64
+}
+
+@derive(std.Json)
+pub struct Ingredient {
+    pub name: str
+    pub amount: f64
+}
+
+@derive(std.Json)
+pub struct Recipe {
+    pub seconds: f64
+    pub speed: f64
+    pub output: f64
+    pub ingredients: Vec<Ingredient>
+}
+
+@derive(std.Json)
+pub struct Estimate {
+    pub machines: u64
+    pub capacity_per_second: f64
+    pub inputs_per_second_at_target: Map<str, f64>
+    pub assumptions: str
+}
+
+pub struct Unavailable {
+    pub reason: str
+}

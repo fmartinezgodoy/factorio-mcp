@@ -1,0 +1,15 @@
+namespace copilot.construction.domain
+
+@derive(std.Json)
+pub struct Building {
+    pub name: str
+    pub x: f64
+    pub y: f64
+    @std.Json(omit_empty: true)
+    pub direction: Option<u64>
+    pub confirm: bool
+}
+
+pub service Port {
+    fn build_entity(q: Building) -> str
+}

@@ -1,0 +1,59 @@
+#!/bin/sh
+# macOS + Steam + Codex CLI. Keep the server and MCP registration session-scoped.
+set -eu
+cd "$(dirname "$0")"
+root=$(pwd -P)
+umask 077
+case "${1:-}" in
+    ""|--pair|--check) ;;
+    *) echo "Usage: ./play [--pair | --check]" >&2; exit 2 ;;
+esac
+
+state="${XDG_CONFIG_HOME:-$HOME/Library/Application Support}/factorio-mcp"
+key="$state/token"
+port=${MCP_PORT:-8765}
+udp=${FACTORIO_PORT:-34199}
+for value in "$port" "$udp"; do
+    case "$value" in *[!0-9]*|0*|"") echo "Invalid port" >&2; exit 2 ;; esac
+    if [ "${#value}" -gt 5 ] || [ "$value" -lt 1024 ] || [ "$value" -gt 65535 ]; then
+        echo "Port outside 1024-65535" >&2
+        exit 2
+    fi
+done
+mkdir -p "$state"
+if [ ! -e "$key" ]; then
+    (set -C; openssl rand -hex 32 > "$key")
+fi
+if [ "${1:-}" = --pair ]; then
+    tr -d '\n' < "$key" | pbcopy
+    echo "Clave copiada. Pegala en Factorio → Ajustes de mods → Por jugador → Clave de vinculación local."
+    exit 0
+fi
+command -v codex >/dev/null || { echo "Codex CLI is required" >&2; exit 1; }
+if [ ! -x ./copilot ]; then blood build -o ./copilot; fi
+
+FACTORIO_TOKEN=$(cat "$key")
+export FACTORIO_TOKEN
+set -- "${1:-}" -c "mcp_servers.factorio.url=\"http://127.0.0.1:$port/mcp\"" \
+    -c 'mcp_servers.factorio.bearer_token_env_var="FACTORIO_TOKEN"'
+action=$1
+shift
+echo "Opciones de lanzamiento de Factorio en Steam para esta partida"
+printf '  --mod-directory "%s/mod" --enable-lua-udp %s\n' "$root" "$udp"
+if [ "$action" = --check ]; then
+    exec codex "$@" mcp get factorio
+fi
+echo "Para vincular por primera vez, ejecutá ./play --pair en otra terminal y pegá la clave en los ajustes del mod."
+echo "Modo ${FACTORIO_MODE:-builder}. Pulsá Enter para iniciar el MCP y Codex. Al salir de Codex, se cierra el MCP."
+read -r answer
+./copilot &
+pid=$!
+cleanup() {
+    kill "$pid" 2>/dev/null || :
+    wait "$pid" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+sleep 1
+kill -0 "$pid" 2>/dev/null || { echo "No se pudo iniciar el MCP." >&2; exit 1; }
+codex "$@"

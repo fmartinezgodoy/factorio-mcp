@@ -1,0 +1,12 @@
+namespace copilot.research.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
+    tools.push(copilot.infrastructure.tool(
+        "research", r#"Check unlocked recipe, technology or current research and available options."#,
+        r#"{"type":"object","properties":{"recipe":{"type":"string","minLength":1,"maxLength":200},"technology":{"type":"string","minLength":1,"maxLength":200}},"required":[],"additionalProperties":false}"#, true,
+    )?)
+}
+
+pub fn research(raw: str) -> str needs { copilot.research.domain.Port } fails { std.json.Bad } {
+    copilot.research.application.research(std.json.decode<copilot.research.domain.Research>(raw)?)
+}

@@ -1,0 +1,5 @@
+namespace copilot.inventory.application
+
+pub fn inspect_inventory(q: copilot.inventory.domain.Inventory) -> str needs { copilot.inventory.domain.Port } {
+    copilot.inventory.domain.Port.inspect_inventory(q)
+}

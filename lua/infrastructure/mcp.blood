@@ -1,0 +1,12 @@
+namespace copilot.lua.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
+    tools.push(copilot.infrastructure.tool(
+        "run_lua", r#"Exceptional read-only Lua (local bindings separated by semicolons, floor/ceil/abs/sqrt and a final return) over player, research and inventory snapshots. Requires explicit approval and mod opt-in. Example: return inventory["iron-plate"] or 0"#,
+        r#"{"type":"object","properties":{"code":{"type":"string","minLength":1,"maxLength":512},"confirm":{"type":"boolean","const":true}},"required":["code","confirm"],"additionalProperties":false}"#, false,
+    )?)
+}
+
+pub fn run_lua(raw: str) -> str needs { copilot.lua.domain.Port } fails { std.json.Bad } {
+    copilot.lua.application.run_lua(std.json.decode<copilot.lua.domain.Expression>(raw)?)
+}

@@ -1,0 +1,12 @@
+namespace copilot.construction.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
+    tools.push(copilot.infrastructure.tool(
+        "build_entity", r#"After approval consume a real inventory item and build within character reach. Empty cursor required. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, empty visible sites, <= 8 KiB per request."#,
+        r#"{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"direction":{"type":"integer","enum":[0,4,8,12]},"confirm":{"type":"boolean","const":true}},"required":["name","x","y","confirm"],"additionalProperties":false}"#, false,
+    )?)
+}
+
+pub fn build_entity(raw: str) -> str needs { copilot.construction.domain.Port } fails { std.json.Bad } {
+    copilot.construction.application.build_entity(std.json.decode<copilot.construction.domain.Building>(raw)?)
+}

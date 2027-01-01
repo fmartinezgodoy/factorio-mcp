@@ -1,0 +1,24 @@
+namespace copilot.factory.domain
+
+@derive(std.Json)
+pub struct Area {
+    @std.Json(omit_empty: true)
+    pub x: Option<f64>
+    @std.Json(omit_empty: true)
+    pub y: Option<f64>
+    @std.Json(omit_empty: true)
+    pub radius: Option<u64>
+    @std.Json(omit_empty: true)
+    pub name: Option<str>
+}
+
+@derive(Copy, std.Json)
+pub struct Machine {
+    pub x: f64
+    pub y: f64
+}
+
+pub service Port {
+    fn inspect_area(q: Area) -> str
+    fn inspect_machine(q: Machine) -> str
+}

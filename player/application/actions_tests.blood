@@ -1,0 +1,19 @@
+namespace copilot.player.application
+
+priv layer Emergency: copilot.player.domain.Port {
+    fn teleport(q: copilot.player.domain.Destination) -> str {
+        assert q.confirm && q.x == 5.5
+        "moved"
+    }
+}
+
+test "deny unconfirmed and out-of-bounds jumps before calling the game" {
+    provide { Emergency } {
+        let target = copilot.player.domain.Destination { x: 5.5, y: 1.5, confirm: false }
+        assert teleport(target).starts_with("ERROR:")
+        target.confirm = true
+        assert teleport(target) == "moved"
+        target.x = 1000000.0
+        assert teleport(target).starts_with("ERROR:")
+    }
+}

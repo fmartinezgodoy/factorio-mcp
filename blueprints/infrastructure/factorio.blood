@@ -1,0 +1,13 @@
+namespace copilot.blueprints.infrastructure
+
+pub layer Factorio: copilot.blueprints.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn preview_blueprint(q: copilot.blueprints.domain.Layout) -> str {
+        copilot.infrastructure.Bridge.call("preview_blueprint", std.json.encode(q))
+    }
+    fn deliver_blueprint(q: copilot.blueprints.domain.Layout) -> str {
+        copilot.infrastructure.Bridge.call("deliver_blueprint", std.json.encode(q))
+    }
+    fn place_ghosts(q: copilot.blueprints.domain.Order) -> str {
+        copilot.infrastructure.Bridge.call("place_ghosts", std.json.encode(q))
+    }
+}

@@ -1,0 +1,7 @@
+namespace copilot.player.infrastructure
+
+pub layer Factorio: copilot.player.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn teleport(q: copilot.player.domain.Destination) -> str {
+        copilot.infrastructure.Bridge.call("teleport", std.json.encode(q))
+    }
+}

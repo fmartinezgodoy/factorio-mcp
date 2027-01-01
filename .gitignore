@@ -1,0 +1,17 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/copilot
+__pycache__/
+.DS_Store
+.env
+.env.*
+/mod/mod-list.json
+/mod/mod-settings.dat
+/mod/*.tmp
+*.log

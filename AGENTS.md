@@ -1,0 +1,22 @@
+# Guía para agentes
+
+Si el usuario está jugando, usá las herramientas MCP de Factorio. Inspeccioná la zona y previsualizá el plano antes de construir. Pedí aprobación explícita para cada cambio, TP o ejecución Lua. Si el juego deja de responder, revisá el estado antes de repetir un cambio. La ausencia de respuesta no garantiza que el juego lo haya descartado.
+
+## Cambios de código
+
+Seguí la arquitectura hexagonal por recurso. Cada vertical tiene tres capas.
+
+- `domain/` define los tipos de negocio y el puerto `service Port`. Mantenelo independiente de HTTP, MCP, UDP, archivos y variables de entorno.
+- `application/` implementa casos de uso, validaciones, cálculos y decisiones. Pedí el puerto mediante `needs` y probalo con un `layer` de prueba. No instancies infraestructura acá.
+- `infrastructure/mcp.blood` registra las herramientas, describe sus argumentos y adapta las llamadas a los casos de uso. `infrastructure/factorio.blood` implementa el puerto como `layer Factorio` y traduce cada operación al protocolo del mod.
+
+Para agregar un recurso creá una vertical al lado de `production/`. Para ampliar uno existente mantené sus tres capas. Compartí únicamente el transporte y utilidades que realmente usan varias verticales.
+
+`main.blood` lee primero `config.blood`. Después `dependencies.blood` compone el catálogo, las rutas y las implementaciones mediante `provide`. Mantené la inyección en ese archivo. El directorio raíz `infrastructure/` concentra HTTP, autenticación y el transporte UDP. El mod Lua en `mod/` es el adaptador dentro de Factorio. Revalidá ahí todo lo que dependa del mundo o de los permisos de juego.
+
+## Invariantes y pruebas
+
+- Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.
+- Preservá visibilidad, recetas desbloqueadas, colisiones, inventario, alcance y cooldown del TP. Nunca habilites Lua con acceso directo a `game`, al entorno global o a cambios arbitrarios.
+- Si cambia una acción, actualizá el esquema, el caso de uso, el adaptador, el mod, los tests y la tabla del README que correspondan.
+- Ejecutá `blood check`, `blood lint`, `blood test` y `blood build -o ./copilot`. Para cambios de protocolo o juego ejecutá ambos tests de integración del README con un mundo temporal. Nunca pruebes en el save del jugador.

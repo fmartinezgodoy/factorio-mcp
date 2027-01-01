@@ -1,0 +1,35 @@
+namespace copilot.production.application
+
+pub fn production(q: copilot.production.domain.Product) -> str needs { copilot.production.domain.Port } {
+    if !copilot.valid_name(q.item) { return "ERROR: invalid item" }
+    copilot.production.domain.Port.production(q)
+}
+
+pub fn plan(q: copilot.production.domain.Target) -> copilot.production.domain.Estimate
+    needs { copilot.production.domain.Port }
+    fails { copilot.production.domain.Unavailable }
+{
+    if !copilot.valid_name(q.recipe) || !copilot.valid_name(q.product) ||
+       !copilot.valid_name(q.machine) || !(q.per_second > 0.0 && q.per_second <= 1000000.0) {
+        fail copilot.production.domain.Unavailable { reason: "ERROR: invalid production target" }
+    }
+    let recipe = copilot.production.domain.Port.recipe(q)?
+    let rate = recipe.output * recipe.speed / recipe.seconds
+    if !(rate >= 0.000001 && rate <= 1000000.0) {
+        fail copilot.production.domain.Unavailable { reason: "ERROR: unsupported output rate" }
+    }
+    let machines = (q.per_second / rate).ceil().to_u64()
+    let inputs: Map<str, f64> = Map.new()
+    for ingredient in recipe.ingredients {
+        let amount = ingredient.amount * q.per_second / recipe.output
+        if !amount.is_finite() {
+            fail copilot.production.domain.Unavailable { reason: "ERROR: unsupported ingredient amount" }
+        }
+        inputs.insert(ingredient.name.clone(), amount)
+    }
+    copilot.production.domain.Estimate {
+        machines, capacity_per_second: machines.to_f64() * rate,
+        inputs_per_second_at_target: inputs,
+        assumptions: "Base speed and expected output, normal quality, continuous supply, no bonuses, transport or fuel.",
+    }
+}

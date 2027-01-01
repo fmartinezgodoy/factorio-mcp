@@ -1,0 +1,50 @@
+namespace copilot
+
+@derive(Copy, Eq)
+pub enum Mode {
+    Advisor,
+    Architect,
+    Builder,
+}
+
+pub struct Config {
+    pub mode: Mode
+    pub http_port: u16
+    pub udp_port: u16
+    pub token: str
+    pub enable_lua: bool
+}
+
+priv fn port(value: str) -> u16 {
+    let number = std.num.parse_u64(value) ?? 0
+    if number < 1024 || number > 65535 { return 0 }
+    number.to_u16()
+}
+
+pub fn load_config() -> Option<Config> needs { std.sys.Env } {
+    let token = std.sys.Env.var("FACTORIO_TOKEN") ?? ""
+    let http_port = port(std.sys.Env.var("MCP_PORT") ?? "8765")
+    let udp_port = port(std.sys.Env.var("FACTORIO_PORT") ?? "34199")
+    if token.len() < 24 || token.len() > 128 || http_port == 0 || udp_port == 0 { return .None }
+    for i in 0..token.len() {
+        if token.byte(i) < 33 || token.byte(i) > 126 { return .None }
+    }
+    let mode = match std.sys.Env.var("FACTORIO_MODE") ?? "builder" {
+        "advisor" => Mode.Advisor,
+        "architect" => Mode.Architect,
+        "builder" => Mode.Builder,
+        _ => return .None,
+    }
+    .Some(Config {
+        mode,
+        http_port, udp_port, token,
+        enable_lua: (std.sys.Env.var("FACTORIO_ALLOW_LUA") ?? "") == "1",
+    })
+}
+
+test "reject invalid ports" {
+    assert port("80") == 0
+    assert port("65536") == 0
+    assert port("34199") == 34199
+    assert port("NaN") == 0
+}

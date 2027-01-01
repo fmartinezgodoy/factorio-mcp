@@ -1,0 +1,82 @@
+local inspection = require("inspection")
+local player_actions = require("player_actions")
+local blueprints = require("blueprints")
+local expressions = require("expressions")
+
+local max_packet = 8192
+local blueprint_actions = {
+  preview_blueprint = true, deliver_blueprint = true, place_ghosts = true, build_entity = true
+}
+local mutations = {teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true}
+
+local function execute(action, player, args)
+  if not player.character or player.controller_type ~= defines.controllers.character then
+    error("Return to your character to use the copilot.", 0)
+  end
+  if inspection[action] then return inspection[action](player, args) end
+  if action == "teleport" then return player_actions.teleport(player, args) end
+  if action == "run_lua" then return expressions.run(player, args) end
+  if blueprint_actions[action] then return blueprints.handle(action, player, args) end
+  error("Unsupported action.", 0)
+end
+
+local function encode(id, ok, value)
+  local message = {id = id, ok = ok}
+  if ok then message.result = value else message.error = tostring(value):sub(1, 300) end
+  local valid, encoded = pcall(helpers.table_to_json, message)
+  if valid and #encoded <= max_packet then return encoded end
+  return helpers.table_to_json({
+    id = id, ok = false, error = "Cannot encode response in 8192 bytes. Narrow the query."
+  })
+end
+
+local function reply(player, request)
+  local id, action = request.id, request.action
+  -- A timed-out mutation may already have committed. Remember the last 32
+  -- replies across saves, without retaining credentials or original payloads.
+  local history = storage.replies
+  if history and history.by_id[id] then return history.by_id[id] end
+  local encoded = encode(id, pcall(execute, action, player, request.args))
+  if mutations[action] then
+    history = history or {by_id = {}, order = {}}
+    if #history.order >= 32 then history.by_id[table.remove(history.order, 1)] = nil end
+    history.by_id[id] = encoded
+    history.order[#history.order + 1] = id
+    storage.replies = history
+  end
+  return encoded
+end
+
+local function receive(event)
+  if game.is_multiplayer() or #event.payload > max_packet or event.source_port < 1 then return end
+  local player = game.connected_players[1]
+  if not player or (event.player_index ~= player.index and event.player_index ~= 0) then return end
+  local token = player.mod_settings["copilot-token"].value
+  if #token < 24 or #token > 128 then return end
+  local request = helpers.json_to_table(event.payload)
+  if type(request) ~= "table" or request.token ~= token
+      or type(request.id) ~= "string" or #request.id > 64 or not request.id:match("^[%w_%-]+$")
+      or type(request.action) ~= "string" or type(request.args) ~= "table" then return end
+  helpers.send_udp(event.source_port, reply(player, request), player.index)
+end
+
+script.on_event(defines.events.on_udp_packet_received, function(event)
+  -- Malformed traffic or a socket error must never interrupt the game.
+  local ok = pcall(receive, event)
+  if not ok then log("Factorio MCP dropped a packet. Check game and bridge settings.") end
+end)
+
+-- A player can reopen a paired save without --enable-lua-udp. If receiving
+-- fails, avoid both a fatal mod error and a repeated exception every six ticks.
+local socket_unavailable = false
+script.on_nth_tick(6, function()
+  if socket_unavailable or game.is_multiplayer() then return end
+  local player = game.connected_players[1]
+  if not player then return end
+  local token = player.mod_settings["copilot-token"].value
+  if #token < 24 or #token > 128 then return end
+  if not pcall(helpers.recv_udp, player.index) then
+    socket_unavailable = true
+    log("Factorio MCP socket unavailable. Restart with --enable-lua-udp PORT.")
+  end
+end)

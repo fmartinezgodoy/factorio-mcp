@@ -1,0 +1,7 @@
+namespace copilot.research.infrastructure
+
+pub layer Factorio: copilot.research.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn research(q: copilot.research.domain.Research) -> str {
+        copilot.infrastructure.Bridge.call("research", std.json.encode(q))
+    }
+}

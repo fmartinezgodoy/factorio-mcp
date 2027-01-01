@@ -1,0 +1,83 @@
+namespace copilot.infrastructure
+
+pub service Bridge {
+    fn call(action: str, args: str) -> str
+}
+
+pub layer Local(port: u16, token: str): Bridge needs { std.sys.Net, std.sys.Clock, std.sys.Random } {
+    fn call(action: str, args: str) -> str {
+        exchange(port, token, action, args)
+    }
+}
+
+pub fn tool(name: str, description: str, schema: str, read_only: bool) -> mcp.Tool fails { mcp.Error } {
+    let item = mcp.Tool.new(name.clone(), description.clone(), mcp.Schema.parse(schema)?)
+    item.annotations = .Some(mcp.Tool.Annotations {
+        read_only_hint: .Some(read_only),
+        open_world_hint: .Some(false),
+    })
+    item
+}
+
+pub layer Http(
+    state: std.sync.Shared<std.sync.Mutex<mcp.http.Server>>,
+    token: str,
+): http.App needs {
+        std.sys.Clock,
+        std.sys.Random,
+        copilot.factory.domain.Port,
+        copilot.inventory.domain.Port,
+        copilot.production.domain.Port,
+        copilot.research.domain.Port,
+        copilot.blueprints.domain.Port,
+        copilot.construction.domain.Port,
+        copilot.player.domain.Port,
+        copilot.lua.domain.Port,
+    } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        mcp.http.register_routes(mut b, "/mcp", 1, 2, 3)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(ans) { return ans }
+        let auth = req.header("Authorization") ?? ""
+        if !std.crypto.ct_eq(auth, "Bearer $token") { return http.Response.status(401) }
+        if req.header("Origin").is_some() { return http.Response.status(403) }
+        if req.method() == .Get { return http.Response.status(405) }
+        std.sync.Shared.with_mutex<mcp.http.Server, http.Response>(state) { mut server =>
+            try {
+                let outcome = server.handle_http(req)?
+                let mcp.http.Outcome { response, event, stream_id, .. } = move outcome
+                if event is .Some(.CallTool { call }) {
+                    if stream_id is .Some(sid) {
+                        // The MCP catalog only admits tools enabled for this session.
+                        let output = copilot.dispatch(call.name, call.arguments_raw) ?? "ERROR: invalid arguments"
+                        let result = if output.starts_with("ERROR:") {
+                            mcp.Tool.Result.error(move output)
+                        } else {
+                            mcp.Tool.Result.text(move output)
+                        }
+                        let _ = server.reply_tool(sid, move result)
+                    }
+                }
+                if event is .Some(.ReadResource { request }) {
+                    if stream_id is .Some(sid) {
+                        if request.uri == copilot.blueprints.infrastructure.GUIDE_URI {
+                            let _ = server.reply_resource_contents(sid, [.Text {
+                                uri: request.uri.clone(), mime_type: .Some("text/plain"),
+                                text: copilot.blueprints.infrastructure.GUIDE,
+                            }])?
+                        } else {
+                            let _ = server.reply_error(sid, mcp.resource_not_found(request.uri))
+                        }
+                    }
+                }
+                server.finish_http_response(move response)
+            } catch {
+                mcp.Error { .. } => http.Response.status(500),
+                mcp.http.Error { .. } => http.Response.status(500),
+                std.os.Errno { .. } => http.Response.status(500),
+            }
+        }
+    }
+}

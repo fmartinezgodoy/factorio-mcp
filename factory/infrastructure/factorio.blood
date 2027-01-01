@@ -1,0 +1,10 @@
+namespace copilot.factory.infrastructure
+
+pub layer Factorio: copilot.factory.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn inspect_area(q: copilot.factory.domain.Area) -> str {
+        copilot.infrastructure.Bridge.call("inspect_area", std.json.encode(q))
+    }
+    fn inspect_machine(q: copilot.factory.domain.Machine) -> str {
+        copilot.infrastructure.Bridge.call("inspect_machine", std.json.encode(q))
+    }
+}

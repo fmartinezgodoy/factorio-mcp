@@ -1,0 +1,12 @@
+namespace copilot.blueprints.application
+
+test "reject empty plans and invalid directions before UDP" {
+    assert !validate([])
+    let belt = copilot.blueprints.domain.Placement {
+        name: "transport-belt", x: 1.5, y: 0.5, direction: .Some(2),
+        recipe: .None, belt_type: .None,
+    }
+    assert !validate([belt.clone()])
+    belt.direction = .Some(4)
+    assert validate([move belt])
+}

@@ -1,0 +1,18 @@
+namespace copilot.production.infrastructure
+
+pub layer Factorio: copilot.production.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn production(q: copilot.production.domain.Product) -> str {
+        copilot.infrastructure.Bridge.call("production", std.json.encode(q))
+    }
+    fn recipe(q: copilot.production.domain.Target) -> copilot.production.domain.Recipe
+        fails { copilot.production.domain.Unavailable }
+    {
+        let data = copilot.infrastructure.Bridge.call("recipe_stats", std.json.encode(q))
+        if data.starts_with("ERROR:") {
+            fail copilot.production.domain.Unavailable { reason: data.clone() }
+        }
+        std.json.decode<copilot.production.domain.Recipe>(data) catch {
+            std.json.Bad { .. } => fail copilot.production.domain.Unavailable { reason: "ERROR: malformed recipe data" },
+        }
+    }
+}

@@ -1,0 +1,7 @@
+namespace copilot.research.application
+
+pub fn research(q: copilot.research.domain.Research) -> str needs { copilot.research.domain.Port } {
+    if q.recipe is .Some(value) { if !copilot.valid_name(value) { return "ERROR: invalid recipe" } }
+    if q.technology is .Some(value) { if !copilot.valid_name(value) { return "ERROR: invalid technology" } }
+    copilot.research.domain.Port.research(q)
+}

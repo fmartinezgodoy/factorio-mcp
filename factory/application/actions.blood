@@ -1,0 +1,15 @@
+namespace copilot.factory.application
+
+pub fn inspect_area(q: copilot.factory.domain.Area) -> str needs { copilot.factory.domain.Port } {
+    if q.x.is_some() != q.y.is_some() { return "ERROR: supply both coordinates" }
+    let radius = q.radius ?? 12
+    if radius < 1 || radius > 32 { return "ERROR: radius must be 1 to 32" }
+    if !copilot.in_bounds(q.x ?? 0.0, q.y ?? 0.0) { return "ERROR: outside map limits" }
+    if q.name is .Some(value) { if !copilot.valid_name(value) { return "ERROR: invalid name" } }
+    copilot.factory.domain.Port.inspect_area(q)
+}
+
+pub fn inspect_machine(q: copilot.factory.domain.Machine) -> str needs { copilot.factory.domain.Port } {
+    if !copilot.in_bounds(q.x, q.y) { return "ERROR: outside map limits" }
+    copilot.factory.domain.Port.inspect_machine(q)
+}

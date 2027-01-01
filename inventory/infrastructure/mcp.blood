@@ -1,0 +1,12 @@
+namespace copilot.inventory.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>) fails { mcp.Error } {
+    tools.push(copilot.infrastructure.tool(
+        "inspect_inventory", r#"Read player position, inventory, game tick and remaining emergency cooldown."#,
+        r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#, true,
+    )?)
+}
+
+pub fn inspect_inventory(raw: str) -> str needs { copilot.inventory.domain.Port } fails { std.json.Bad } {
+    copilot.inventory.application.inspect_inventory(std.json.decode<copilot.inventory.domain.Inventory>(raw)?)
+}

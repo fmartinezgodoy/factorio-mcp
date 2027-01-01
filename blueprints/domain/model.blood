@@ -1,0 +1,31 @@
+namespace copilot.blueprints.domain
+
+@derive(std.Json)
+pub struct Placement {
+    pub name: str
+    pub x: f64
+    pub y: f64
+    @std.Json(omit_empty: true)
+    pub direction: Option<u64>
+    @std.Json(omit_empty: true)
+    pub recipe: Option<str>
+    @std.Json(omit_empty: true)
+    pub belt_type: Option<str>
+}
+
+@derive(std.Json)
+pub struct Layout {
+    pub entities: Vec<Placement>
+}
+
+@derive(std.Json)
+pub struct Order {
+    pub entities: Vec<Placement>
+    pub confirm: bool
+}
+
+pub service Port {
+    fn preview_blueprint(q: Layout) -> str
+    fn deliver_blueprint(q: Layout) -> str
+    fn place_ghosts(q: Order) -> str
+}

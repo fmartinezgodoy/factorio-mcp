@@ -1,0 +1,41 @@
+namespace copilot.blueprints.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>, allow_changes: bool) fails { mcp.Error } {
+    let layout_schema = r#"{"type":"object","properties":{"entities":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"direction":{"type":"integer","enum":[0,4,8,12]},"recipe":{"type":"string","minLength":1,"maxLength":200},"belt_type":{"type":"string","enum":["input","output"]}},"required":["name","x","y"],"additionalProperties":false}}},"required":["entities"],"additionalProperties":false}"#
+    tools.push(copilot.infrastructure.tool(
+        "preview_blueprint", r#"Validate a layout and return material costs and export string when small. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, empty visible sites, <= 8 KiB per request."#,
+        layout_schema, true,
+    )?)
+    if !allow_changes { return }
+    tools.push(copilot.infrastructure.tool(
+        "deliver_blueprint", r#"Give the player the proposed blueprint for manual placement. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, empty visible sites, <= 8 KiB per request."#,
+        layout_schema, false,
+    )?)
+    tools.push(copilot.infrastructure.tool(
+        "place_ghosts", r#"After explicit approval place construction ghosts. Bots may start immediately. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, empty visible sites, <= 8 KiB per request."#,
+        r#"{"type":"object","properties":{"entities":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"direction":{"type":"integer","enum":[0,4,8,12]},"recipe":{"type":"string","minLength":1,"maxLength":200},"belt_type":{"type":"string","enum":["input","output"]}},"required":["name","x","y"],"additionalProperties":false}},"confirm":{"type":"boolean","const":true}},"required":["entities","confirm"],"additionalProperties":false}"#, false,
+    )?)
+}
+
+pub fn preview_blueprint(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {
+    copilot.blueprints.application.preview_blueprint(std.json.decode<copilot.blueprints.domain.Layout>(raw)?)
+}
+
+pub fn deliver_blueprint(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {
+    copilot.blueprints.application.deliver_blueprint(std.json.decode<copilot.blueprints.domain.Layout>(raw)?)
+}
+
+pub fn place_ghosts(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {
+    copilot.blueprints.application.place_ghosts(std.json.decode<copilot.blueprints.domain.Order>(raw)?)
+}
+
+pub const GUIDE_URI: str = "factorio://blueprints/guide"
+pub const GUIDE: str = """
+Use inspect_inventory to locate the character. Inspect visible ground before drawing a layout.
+Use absolute tile centers. A belt at (2.5, 4.5) occupies tile (2, 4). A 2x2 furnace uses integer centers.
+Direction is 0 north, 4 east, 8 south, 12 west. Use belt_type input or output only for underground belts.
+Use research to check recipe unlocks. plan_production estimates base rates before modules or bonuses.
+Pass up to 128 unlocked entities in a 256 by 256 tile area. Split layouts into small batches under 8 KiB.
+Preview first. Offer the item list and ask before delivery or placement. Bots can build ghosts immediately.
+Check placed and complete. Inspect missing positions before further changes, particularly after a timeout.
+"""

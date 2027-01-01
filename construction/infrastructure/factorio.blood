@@ -1,0 +1,7 @@
+namespace copilot.construction.infrastructure
+
+pub layer Factorio: copilot.construction.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn build_entity(q: copilot.construction.domain.Building) -> str {
+        copilot.infrastructure.Bridge.call("build_entity", std.json.encode(q))
+    }
+}

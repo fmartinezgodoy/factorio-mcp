@@ -1,0 +1,9 @@
+{
+  "name": "factorio_copilot",
+  "version": "0.1.0",
+  "title": "Factorio MCP Copilot",
+  "author": "factorio-mcp contributors",
+  "factorio_version": "2.1",
+  "dependencies": ["base >= 2.1.0"],
+  "description": "Local single-player bridge for the Blood MCP server. Disabled until paired in per-player settings."
+}

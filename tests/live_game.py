@@ -1,0 +1,170 @@
+"""Opt-in mod integration tests. Set FACTORIO_BIN to a Factorio 2.1 executable."""
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENARIO = """
+script.on_event(defines.events.on_player_created, function(e)
+  local player = game.get_player(e.player_index)
+  local surface = player.surface
+  for _, entity in pairs(surface.find_entities_filtered{
+      area = {{-12, -12}, {12, 12}}, force = "neutral"}) do
+    entity.destroy()
+  end
+  local tiles = {}
+  for x = -12, 12 do
+    for y = -12, 12 do
+      tiles[#tiles+1] = {name = "grass-1", position = {x,y}}
+    end
+  end
+  surface.set_tiles(tiles)
+  player.teleport({0,0})
+  player.clear_items_inside()
+  player.insert{name = "transport-belt", count = 12}
+  player.insert{name = "stone-furnace", count = 1}
+end)
+script.on_event(defines.events.on_udp_packet_received, function(e)
+  if e.payload == script.test_arg then script.finish_test(true) end
+end)
+script.on_event(defines.events.on_tick, function(e)
+  if e.tick == 120 then helpers.write_file("ready", "ready") end
+end)
+"""
+
+
+def launch(binary, directory, token, port, marker):
+    # macOS app bundle: Contents/MacOS, Linux install: bin/x64.
+    data = next(parent / "data" for parent in binary.parents
+                if (parent / "data" / "base" / "info.json").exists())
+    config = directory / "config.ini"
+    config.write_text(f"[path]\nread-data={data}\nwrite-data={directory}\n")
+    mod = next((ROOT / "mod").glob("factorio_copilot_*"))
+    mods = directory / "mods"
+    shutil.copytree(mod, mods / mod.name)
+    settings = mods / mod.name / "settings.lua"
+    settings.write_text(settings.read_text()
+                        .replace('default_value = ""', f'default_value = "{token}"')
+                        .replace('default_value = false', 'default_value = true'))
+    scenario = directory / "scenarios" / "copilot-test"
+    scenario.mkdir(parents=True)
+    (scenario / "control.lua").write_text(SCENARIO)
+    with (directory / "test.log").open("w") as log:
+        return subprocess.Popen([
+            binary, "--config", config, "--mod-directory", mods,
+            "--enable-lua-udp", str(port), "--test-scenario", "copilot-test",
+            "--test-arg", marker, "--threads", "2",
+        ], cwd=directory, stdout=log, stderr=subprocess.STDOUT)
+
+
+def run_checks(sock, address, token):
+    def call(action, *, reject=False, request_id=None, **args):
+        rid = request_id or secrets.token_hex(16)
+        data = dict(id=rid, token=token, action=action, args=args)
+        sock.sendto(json.dumps(data).encode(), address)
+        packet, (host, _) = sock.recvfrom(8193)
+        assert host == "127.0.0.1" and len(packet) <= 8192
+        reply = json.loads(packet)
+        assert reply["id"] == rid and reply["ok"] != reject, (action, reply)
+        return reply["error" if reject else "result"]
+
+    # An invalid credential must produce neither an answer nor a mutation.
+    bogus = dict(id="invalid", token="wrong", action="teleport",
+                 args=dict(x=3, y=3, confirm=True))
+    sock.sendto(json.dumps(bogus).encode(), address)
+    inventory = call("inspect_inventory")
+    assert inventory["teleport_cooldown_ticks"] == 0
+    assert inventory["position"] == {"x": 0, "y": 0}
+    assert call("inspect_area", radius=4)["counts"]["character"] == 1
+    call("inspect_area", x=90000, y=90000, reject=True)
+    research = call("research", technology="automation", recipe="transport-belt")
+    assert not research["technology"]["researched"] and research["recipe"]["enabled"]
+    assert call("research")["available"]
+    assert call("production", item="iron-plate")["produced_total"] == 0
+
+    expr = 'return inventory["transport-belt"] + 1'
+    assert call("run_lua", code=expr, confirm=True)["value"] == 13
+    call("run_lua", code=expr, reject=True)
+    for code in ("return game.player", "return _ENV", "while true do end",
+                 "return 1; player.x = 200", "return 0/0"):
+        call("run_lua", code=code, confirm=True, reject=True)
+
+    call("teleport", x=3, y=3, reject=True)
+    call("teleport", x=90000, y=90000, confirm=True, reject=True)
+    before = call("inspect_inventory")
+    jump = dict(x=3, y=3, confirm=True, request_id="emergency")
+    moved = call("teleport", **jump)
+    assert moved == call("teleport", **jump)  # duplicated UDP datagram
+    after = call("inspect_inventory")
+    assert after["position"] == {"x": 3, "y": 3}
+    assert before["tick"] <= moved["next_tick"] - 108000 <= after["tick"]
+    assert after["teleport_cooldown_ticks"] == moved["next_tick"] - after["tick"]
+    assert "recharge" in call("teleport", x=0, y=0, confirm=True, reject=True)
+
+    call("build_entity", name="stone-furnace", x=1, y=1, reject=True)
+    far = call("build_entity", name="stone-furnace", x=-10, y=-10, confirm=True, reject=True)
+    assert "distance" in far, far
+    assert call("inspect_inventory")["items"] == inventory["items"]
+    built = call("build_entity", name="stone-furnace", x=1, y=1, confirm=True)
+    assert built["consumed"] == "stone-furnace"
+    assert call("inspect_machine", x=1, y=1)["name"] == "stone-furnace"
+    assert all(i["name"] != "stone-furnace" for i in call("inspect_inventory")["items"])
+
+    belts = [dict(name="transport-belt", x=6.5, y=y, direction=4) for y in (1.5, 2.5)]
+    call("preview_blueprint", entities=[belts[0], belts[0]], reject=True)
+    locked = dict(name="assembling-machine-1", x=9.5, y=9.5, recipe="iron-gear-wheel")
+    call("preview_blueprint", entities=[locked], reject=True)
+    preview = call("preview_blueprint", entities=belts)
+    assert preview["items"] == {"transport-belt": 2} and preview["blueprint"].startswith("0")
+    call("place_ghosts", entities=belts, reject=True)
+    ghosts = call("place_ghosts", confirm=True, entities=belts)
+    assert ghosts["complete"] and ghosts["placed"] == 2
+    nearby = call("inspect_area", radius=8, name="entity-ghost")
+    assert {(e["x"], e["y"]) for e in nearby["entities"]} == {(6.5, 1.5), (6.5, 2.5)}
+    call("place_ghosts", confirm=True, entities=belts, reject=True)
+    delivery = call("deliver_blueprint", entities=[dict(name="transport-belt", x=4.5, y=5.5)])
+    assert delivery["in_cursor"]
+
+
+def main():
+    if "FACTORIO_BIN" not in os.environ:
+        raise SystemExit("Set FACTORIO_BIN to the path of a Factorio 2.1 executable")
+    binary = Path(os.environ["FACTORIO_BIN"]).resolve(strict=True)
+    token = secrets.token_hex(24)
+    marker = secrets.token_hex(16)
+    with tempfile.TemporaryDirectory(prefix="copilot-") as temp, socket.socket(
+            socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        directory = Path(temp)
+        sock.bind(("127.0.0.1", 0))
+        sock.settimeout(3)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.bind(("127.0.0.1", 0))
+            address = probe.getsockname()
+        process = launch(binary, directory, token, address[1], marker)
+        try:
+            deadline = time.monotonic() + 45
+            while not (directory / "script-output" / "ready").exists():
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Factorio did not start the test scenario")
+                time.sleep(0.05)
+            run_checks(sock, address, token)
+            sock.sendto(marker.encode(), address)
+            assert process.wait(timeout=5) == 0
+        except Exception:
+            print((directory / "test.log").read_text()[-3000:])
+            raise
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+    print("Factorio UDP tests passed")
+
+
+if __name__ == "__main__":
+    main()
