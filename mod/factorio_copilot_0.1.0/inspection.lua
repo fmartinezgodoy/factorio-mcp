@@ -90,7 +90,7 @@ end
 function M.inspect_inventory(player)
   local items = player.get_main_inventory().get_contents()
   local data = {
-    position = player.position, surface = player.surface.name, tick = game.tick,
+    position = player.position, surface = player.surface.name, tick = game.tick, build_distance = player.build_distance,
     teleport_cooldown_ticks = player_actions.remaining(player), items = {}, total_stacks_by_quality = #items
   }
   local size = 0

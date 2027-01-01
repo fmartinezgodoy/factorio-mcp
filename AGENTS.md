@@ -18,6 +18,8 @@ La vertical `chat/` es una excepción de transporte. El panel de Factorio inicia
 
 La vertical `approval/` gestiona las solicitudes interactivas del chat. En el panel, pedí cada autorización usando la herramienta `request_*` correspondiente, con `confirm=true` cuando el esquema lo requiera. El clic en el juego es la aprobación explícita. Ante rechazo o vencimiento, detenete. Mantené las acciones originales fuera del catálogo de chat y limitá las excepciones de aprobación de CLI a las solicitudes. El mod debe asociar la decisión al turno y a los argumentos mostrados y consumirla una sola vez. Conservá el dictado en la app de Codex y la revisión del texto por el jugador.
 
+Para construir desde el inventario, inspeccioná la zona y prepará un único lote con todas las piezas pendientes. Previsualizá el conjunto completo. Si todo está al alcance y tenés materiales, usá `request_build_entities` una vez en el chat o `build_entities` en la terminal. Si falta alcance, pedí al jugador que se acerque y esperá su respuesta. Evitá sondear la posición, dividir el pedido por pieza o repetir una construcción parcial. Informá cuántas piezas se colocaron.
+
 ## Invariantes y pruebas
 
 - Mantené HTTP y UDP en loopback. Nunca registres la clave ni publiques archivos de configuración locales, partidas o binarios.

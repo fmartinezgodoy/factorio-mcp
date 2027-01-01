@@ -4,7 +4,7 @@ Un copiloto para partidas individuales de Factorio 2.1. El servidor nativo en [B
 
 > «Revisá mis hornos. Quiero 15 placas de hierro por segundo. Calculá cuántos necesito, buscá espacio visible y mostrame el costo antes de colocar nada».
 
-Con la receta base y hornos de piedra, `plan_production` calcula 48 hornos y 15 minerales por segundo. El asistente propone la distribución. El juego valida cada ubicación y devuelve los materiales faltantes. Podés recibir el plano en el cursor, dejar fantasmas para los robots o construir una entidad por vez con tu inventario.
+Con la receta base y hornos de piedra, `plan_production` calcula 48 hornos y 15 minerales por segundo. El asistente propone la distribución. El juego valida cada ubicación y devuelve los materiales faltantes. Podés recibir el plano en el cursor, dejar fantasmas para los robots o construir el conjunto con tu inventario y una sola aprobación.
 
 ## Jugar en macOS con Steam y Codex CLI
 
@@ -33,6 +33,10 @@ Con `./play --chat`, cuando Codex propone colocar fantasmas, darte un plano, con
 
 El contador da hasta 50 segundos a velocidad normal. Si se pierde la conexión, cambiás de personaje o superficie, o recargás la partida, el pedido puede vencer antes. El puente deja de esperar tras 55 segundos de reloj. Ante un error después de aprobar, inspeccioná el mundo antes de pedir otro intento.
 
+**Construcción por lote.** Pedí «Revisá lo que ya está construido y colocá todas las piezas faltantes en un solo lote». El panel muestra el total por tipo y cada posición y orientación. El chat acepta una propuesta de construcción física por turno, con hasta 128 piezas dentro de 8192 bytes. Se verifica el plano entero antes de pedir aprobación y al ejecutar. Si no alcanza el inventario, hay obstáculos, el cursor está ocupado o alguna pieza queda fuera de alcance, el lote no empieza. Acercate al centro sin pisar una casilla necesaria o usá fantasmas para diseños más grandes.
+
+Si el motor rechaza una colocación durante la ejecución, el lote se detiene. Las piezas ya instaladas se conservan. Revisá `placed`, `complete`, `consumed` y, si corresponde, `failed_index` antes de preparar lo que falta.
+
 ### Dictado de Codex en Mac
 
 **Dictar ↗** abre [un cuadro nuevo de la app](https://learn.chatgpt.com/docs/reference/commands) mediante `codex://threads/new`. Seleccioná [Dictar](https://learn.chatgpt.com/docs/prompting), hablá y copiá la transcripción **sin enviarla en la app**. Volvé a Factorio, pegala con **⌘V**, revisala y pulsá **Enter**. La conversación sigue en el hilo de la partida. Este acceso requiere la app de escritorio con dictado habilitado. La interfaz disponible no devuelve la transcripción al mod automáticamente. El puente no usa el micrófono, modelos de voz locales ni acceso al portapapeles para esta función.
@@ -60,10 +64,11 @@ Con `./play` o un cliente MCP externo, los nombres de la tabla se usan directame
 | `research` | `recipe` o `technology` opcionales. Sin filtros devuelve progreso y opciones |
 | `production` | `item`. Producción y consumo por minuto en la superficie actual, calidad normal |
 | `plan_production` | `machine`, `recipe`, `product`, `per_second`. Capacidad teórica e insumos. Supone suministro continuo, sin módulos, bonus, combustible ni transporte |
-| `preview_blueprint` | `entities`. Valida el plano, calcula el costo y exporta una cadena si cabe en 4096 bytes |
+| `preview_blueprint` | `entities`. Valida el plano, informa el alcance y las posiciones fuera de alcance con `build_distance`, `out_of_reach` y `first_out_of_reach`, calcula el costo y exporta una cadena si cabe en 4096 bytes |
 | `deliver_blueprint` | `entities`. Entrega el plano al cursor vacío |
 | `place_ghosts` | `entities`, `confirm`. Los robots pueden empezar en el acto. Verificá `placed` y `complete` |
-| `build_entity` | `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del personaje, con cursor vacío |
+| `build_entities` | `entities` con `name`, `x`, `y` y `direction` opcional por pieza, y un único `confirm` para todo el lote. En el chat se llama `request_build_entities` |
+| `build_entity` | Solo para clientes externos y terminal. `name`, `x`, `y`, `direction` opcional y `confirm`. Consume un ítem normal dentro del alcance del personaje, con cursor vacío |
 | `teleport` | `x`, `y`, `confirm`. Destino visible y libre en la misma superficie, fuera de vehículos. Cada salto exitoso inicia 108 000 ticks de espera guardados por jugador, 30 minutos a 60 ticks/s. La pausa detiene el reloj |
 | `run_lua` | `code`, `confirm`. Desactivada por defecto. Hasta 512 bytes y 100 tokens sobre copias de datos de jugador, inventario e investigación |
 

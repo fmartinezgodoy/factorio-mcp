@@ -113,6 +113,15 @@ script.on_nth_tick(121, function()
   poll.code = "return 9"
   assert(execute("chat_review", player, poll).value == 7)
   assert(not pcall(execute, "chat_review", player, poll))
+  local batch = {copilot_turn=turn, confirm=true, entities={{name="transport-belt",x=2.5,y=0.5}}}
+  assert(not pcall(execute, "build_entities", player, batch, "direct-batch"))
+  assert(not pcall(execute, "request_build_entity", player, params, "legacy"))
+  execute("request_build_entities", player, batch, "one-batch")
+  poll.review_id = "one-batch"
+  click(frame.review.reject)
+  assert(not pcall(execute, "chat_review", player, poll))
+  assert(not pcall(execute, "request_build_entities", player, batch, "another-batch"))
+  assert(not frame.review.visible)
   assert(chat.answer(player, {request_id=turn, text="OK", failed=false}).accepted)
 
   for i = 1, 8 do

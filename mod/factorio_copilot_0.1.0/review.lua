@@ -1,6 +1,6 @@
 -- Intentionally volatile. Neither an approval nor the command survives loading a save.
 local M = {lifetime = 3000, heartbeat_limit = 300}
-local allowed = {deliver_blueprint=true, place_ghosts=true, build_entity=true, teleport=true, run_lua=true}
+local allowed = {deliver_blueprint=true, place_ghosts=true, build_entities=true, teleport=true, run_lua=true}
 
 local function describe(row)
   local text = row.name .. "  (" .. row.x .. ", " .. row.y .. ")  " ..
@@ -21,8 +21,6 @@ function M.create(player, action, args, nonce)
     rows[1] = args.code
   elseif action == "teleport" then
     rows[1] = "(" .. args.x .. ", " .. args.y .. ")"
-  elseif action == "build_entity" then
-    rows[1] = describe(args)
   else
     if not args.entities or #args.entities < 1 or #args.entities > 128 then error("Invalid plan", 0) end
     for i, entity in ipairs(args.entities) do rows[i] = describe(entity) end
@@ -58,6 +56,15 @@ function M.display(frame, review, paragraph)
   title.style.maximal_width = 338
   title.style.single_line = false
   paragraph(list, review.surface.name)
+  if review.action == "build_entities" then
+    local counts, totals = {}, {}
+    for _, row in ipairs(review.args.entities) do
+      counts[row.name] = (counts[row.name] or 0) + 1
+    end
+    for name, count in pairs(counts) do totals[#totals+1] = count .. " × " .. name end
+    table.sort(totals)
+    paragraph(list, table.concat(totals, "  ·  "))
+  end
   for _, text in ipairs(review.rows) do paragraph(list, text) end
   list.scroll_to_top()
   return true

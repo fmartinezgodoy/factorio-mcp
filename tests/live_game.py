@@ -132,6 +132,22 @@ def run_checks(sock, address, token):
     nearby = call("inspect_area", radius=8, name="entity-ghost")
     assert {(e["x"], e["y"]) for e in nearby["entities"]} == {(6.5, 1.5), (6.5, 2.5)}
     call("place_ghosts", confirm=True, entities=belts, reject=True)
+    batch = [dict(name="transport-belt", x=x, y=4.5, direction=4) for x in (3.5, 4.5)]
+    far_piece = dict(name="transport-belt", x=-9.5, y=4.5)
+    far_plan = batch + [far_piece]
+    far_preview = call("preview_blueprint", entities=far_plan)
+    assert far_preview["out_of_reach"] == 1 and far_preview["first_out_of_reach"] == 3
+    assert "distance" in call("build_entities", entities=far_plan, confirm=True, reject=True)
+    assert "Missing" in call("build_entities", entities=batch + [dict(name="stone-furnace", x=5, y=2)],
+                             confirm=True, reject=True)
+    assert "Blocked" in call("build_entities", entities=batch + [belts[0]], confirm=True, reject=True)
+    assert call("inspect_area", radius=5, name="transport-belt")["total"] == 0
+    assert call("inspect_inventory")["items"] == [i for i in inventory["items"] if i["name"]=="transport-belt"]
+    order = dict(entities=batch, confirm=True, request_id="physical-batch")
+    result = call("build_entities", **order)
+    assert result["complete"] and result["placed"] == 2 and result["consumed"] == {"transport-belt": 2}
+    assert call("build_entities", **order) == result
+    assert call("inspect_area", radius=5, name="transport-belt")["total"] == 2
     delivery = call("deliver_blueprint", entities=[dict(name="transport-belt", x=4.5, y=5.5)])
     assert delivery["in_cursor"]
 

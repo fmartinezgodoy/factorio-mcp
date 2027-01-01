@@ -1,5 +1,36 @@
 namespace copilot.construction.application
 
+priv fn validate(batch: copilot.construction.domain.Batch) -> bool {
+    if !batch.confirm || batch.entities.is_empty() || batch.entities.len() > 128 { return false }
+    for piece in batch.entities {
+        if !copilot.valid_name(piece.name) || !copilot.in_bounds(piece.x, piece.y)
+            || !copilot.valid_direction(piece.direction) { return false }
+    }
+    true
+}
+
+pub fn build_entities(q: copilot.construction.domain.Batch) -> str needs { copilot.construction.domain.Port } {
+    if !validate(q) { return "ERROR: confirm a list of 1-128 valid buildings" }
+    copilot.construction.domain.Port.build_entities(q)
+}
+
+test "validate all placements before requesting one decision" {
+    let belt = copilot.construction.domain.Piece { name: "transport-belt", x: 1.5, y: 0.5, direction: .Some(4) }
+    let q = copilot.construction.domain.Batch { entities: [], confirm: true }
+    assert !validate(q)
+    q.entities.push(belt.clone())
+    q.confirm = false
+    assert !validate(q)
+    q.confirm = true
+    assert validate(q)
+    belt.direction = .Some(2)
+    q.entities.push(belt.clone())
+    assert !validate(q)
+    belt.direction = .None
+    q.entities = Vec.filled(129, move belt)
+    assert !validate(q)
+}
+
 pub fn build_entity(q: copilot.construction.domain.Building) -> str needs { copilot.construction.domain.Port } {
     if !q.confirm { return "ERROR: explicit confirmation required" }
     if !copilot.in_bounds(q.x, q.y) { return "ERROR: outside map limits" }

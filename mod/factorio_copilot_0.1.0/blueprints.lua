@@ -134,6 +134,57 @@ local function build(player, args)
   return {built = placed.name, position = placed.position, direction = placed.direction, consumed = item}
 end
 
+local function reach(player, rows)
+  local outside, first = 0, nil
+  for i, row in ipairs(rows) do
+    local dx, dy = player.position.x - row.x, player.position.y - row.y
+    if dx * dx + dy * dy > player.build_distance ^ 2 then
+      outside, first = outside + 1, first or i
+    end
+  end
+  return outside, first
+end
+
+-- Check the entire order before showing it and again just before spending items.
+function M.preflight(player, args)
+  check(player.controller_type == defines.controllers.character and player.character and
+    not player.cheat_mode, "Requires normal character control")
+  check(args.confirm == true, "Explicit confirmation required")
+  check(player.is_cursor_empty(), "Clear your cursor before building")
+  local plan = validate(player, args.entities)
+  for _, row in ipairs(args.entities) do
+    check(row.recipe == nil and row.belt_type == nil, "Use a blueprint for recipe or belt_type")
+  end
+  local outside, first = reach(player, args.entities)
+  if first then
+    error(outside .. " outside build distance, first at index " .. first ..
+      ". Ask player to move near the center before building the full layout.", 0)
+  end
+  local inventory = player.get_main_inventory()
+  for name, count in pairs(plan.items) do
+    local have = inventory.get_item_count{name=name, quality="normal"}
+    check(have >= count, "Missing normal-quality " .. name .. ": " .. (count - have))
+  end
+end
+
+local function build_entities(player, args)
+  M.preflight(player, args)
+  local result = {placed=0, count=#args.entities, complete=false, consumed={}}
+  for i, row in ipairs(args.entities) do
+    -- Preserve native cursor checks for each placement. Never undo a partial
+    -- native build by destroying entities or minting replacement items.
+    local ok, value = pcall(build, player, row)
+    if not ok then
+      result.failed_index, result.error = i, tostring(value)
+      return result
+    end
+    result.placed = i
+    result.consumed[value.consumed] = (result.consumed[value.consumed] or 0) + 1
+  end
+  result.complete = true
+  return result
+end
+
 local function blueprint(action, player, plan, stack)
   check(stack.set_stack{name = "blueprint", count = 1}, "Cannot prepare blueprint")
   local origin = {x = math.floor((plan.left + plan.right) / 2),
@@ -185,6 +236,7 @@ function M.handle(action, player, args)
     check(args.confirm == true, "Explicit confirmation required")
   end
   if action == "build_entity" then return build(player, args) end
+  if action == "build_entities" then return build_entities(player, args) end
   check(action == "preview_blueprint" or action == "deliver_blueprint" or action == "place_ghosts",
     "Unknown blueprint action")
   local plan = validate(player, args.entities)
@@ -192,6 +244,10 @@ function M.handle(action, player, args)
   local ok, result = pcall(blueprint, action, player, plan, temp[1])
   temp.destroy()
   if not ok then error(result, 0) end
+  if action == "preview_blueprint" then
+    result.out_of_reach, result.first_out_of_reach = reach(player, args.entities)
+    result.build_distance = player.build_distance
+  end
   return result
 end
 

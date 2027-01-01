@@ -63,7 +63,8 @@ def checks(port, token, lua, mode):
     tools = request("tools/list", {})["tools"]
     names = {t["name"] for t in tools}
     assert ("run_lua" in names) == lua
-    assert len(names) == {"advisor": 7, "architect": 9, "builder": 11}[mode] + int(lua)
+    assert len(names) == {"advisor": 7, "architect": 9, "builder": 12}[mode] + int(lua)
+    assert ("build_entities" in names) == (mode == "builder")
     assert ("teleport" in names) == (mode == "builder")
     assert ("place_ghosts" in names) == (mode != "advisor")
     if not lua:
@@ -81,6 +82,10 @@ def checks(port, token, lua, mode):
     tool("run_lua", code="return game", confirm=True, reject=True)
     assert tool("run_lua", code='return inventory["transport-belt"]', confirm=True)["value"] == 12
     assert tool("run_lua", code='local n = inventory["transport-belt"]; return floor(n / 5)', confirm=True)["value"] == 2
+    batch = [dict(name="transport-belt", x=x, y=-1.5, direction=4) for x in (1.5, 2.5)]
+    tool("build_entities", entities=batch, confirm=False, reject=True)
+    tool("build_entities", entities=[batch[0], batch[0]], confirm=True, reject=True)
+    assert tool("build_entities", entities=batch, confirm=True)["placed"] == 2
     tool("teleport", x=3, y=3, confirm=False, reject=True)
     assert tool("teleport", x=3, y=3, confirm=True)["position"]["x"] == 3
     tool("teleport", x=0, y=0, confirm=True, reject=True)

@@ -6,9 +6,9 @@ local expressions = require("expressions")
 
 local max_packet = 8192
 local blueprint_actions = {
-  preview_blueprint = true, deliver_blueprint = true, place_ghosts = true, build_entity = true
+  preview_blueprint = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true
 }
-local mutations = {teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true}
+local mutations = {teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true}
 
 local function perform(action, player, args)
   if not player.character or player.controller_type ~= defines.controllers.character then
@@ -28,6 +28,7 @@ local function execute(action, player, args, nonce)
   if action == "chat_poll" then return chat.poll(player, nonce) end
   if action == "chat_dictation_failed" then return chat.dictation_failed(player) end
   if action == "chat_answer" then return chat.answer(player, args) end
+  if action == "request_build_entities" then blueprints.preflight(player, args) end
   if action:sub(1, 8) == "request_" then
     return chat.propose(player, action:sub(9), args, nonce)
   end

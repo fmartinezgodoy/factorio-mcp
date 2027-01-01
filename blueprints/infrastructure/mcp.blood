@@ -36,6 +36,6 @@ Use absolute tile centers. A belt at (2.5, 4.5) occupies tile (2, 4). A 2x2 furn
 Direction is 0 north, 4 east, 8 south, 12 west. Use belt_type input or output only for underground belts.
 Use research to check recipe unlocks. plan_production estimates base rates before modules or bonuses.
 Pass up to 128 unlocked entities in a 256 by 256 tile area. Split layouts into small batches under 8 KiB.
-Preview first. Offer the item list and ask before delivery or placement. Bots can build ghosts immediately.
+Preview the entire missing layout first. Check out_of_reach and missing_from_inventory before physical construction. Use build_entities (request_build_entities in chat) once for all missing pieces. Offer the item list and ask before delivery or placement. Bots can build ghosts immediately.
 Check placed and complete. Inspect missing positions before further changes, particularly after a timeout.
 """

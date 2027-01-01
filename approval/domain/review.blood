@@ -1,7 +1,7 @@
 namespace copilot.approval.domain
 
 /// A request may open the player's review panel. Only the mod can decide it.
-pub const ACTIONS: Vec<str> = ["deliver_blueprint", "place_ghosts", "build_entity", "teleport", "run_lua"]
+pub const ACTIONS: Vec<str> = ["deliver_blueprint", "place_ghosts", "build_entities", "teleport", "run_lua"]
 
 pub service Review {
     fn propose(action: str, tagged: str) -> str

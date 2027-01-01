@@ -8,7 +8,7 @@ pub fn catalog(config: Config) -> mcp.Catalog fails { mcp.Error } {
     copilot.research.infrastructure.register(mut tools)?
     copilot.blueprints.infrastructure.register(mut tools, config.mode != .Advisor)?
     if config.mode == .Builder {
-        copilot.construction.infrastructure.register(mut tools)?
+        copilot.construction.infrastructure.register(mut tools, !config.chat_dir.is_empty())?
         copilot.player.infrastructure.register(mut tools)?
     }
     if config.enable_lua { copilot.lua.infrastructure.register(mut tools)? }
@@ -43,6 +43,7 @@ pub fn dispatch(name: str, raw: str) -> str
         "preview_blueprint" => copilot.blueprints.infrastructure.preview_blueprint(raw)?,
         "deliver_blueprint" => copilot.blueprints.infrastructure.deliver_blueprint(raw)?,
         "place_ghosts" => copilot.blueprints.infrastructure.place_ghosts(raw)?,
+        "build_entities" => copilot.construction.infrastructure.build_entities(raw)?,
         "build_entity" => copilot.construction.infrastructure.build_entity(raw)?,
         "teleport" => copilot.player.infrastructure.teleport(raw)?,
         "run_lua" => copilot.lua.infrastructure.run_lua(raw)?,
@@ -56,7 +57,7 @@ pub fn serve(config: Config) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, s
     let session = mcp.Session.Config.new("factorio-mcp", "0.1.0")
     session.instructions = .Some("Use visible areas only. Preview before building. Get explicit approval for each write, teleport or Lua evaluation. Never retry a timed-out write without inspecting the world first.")
     if !config.chat_dir.is_empty() {
-        session.instructions = .Some("Inspect and preview first. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
+        session.instructions = .Some("Inspect and preview first. Use request_build_entities once for ALL missing physical pieces. For a requested change call the matching request_* tool once. It displays the proposal for explicit in-game approval. A message alone cannot approve it. Never retry a rejected or timed-out request.")
     }
     let server = mcp.http.Server.new(mcp.http.Server.Config {
         session, max_message_bytes: 32768, max_sessions: 8, max_streams: 12,
