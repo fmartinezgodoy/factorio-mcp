@@ -7,6 +7,9 @@ pub layer Factorio: copilot.blueprints.domain.Port needs { copilot.infrastructur
     fn deliver_blueprint(q: copilot.blueprints.domain.Layout) -> str {
         copilot.infrastructure.Bridge.call("deliver_blueprint", std.json.encode(q))
     }
+    fn deploy_robots(q: copilot.blueprints.domain.Order) -> str {
+        copilot.infrastructure.Bridge.call("deploy_robots", std.json.encode(q))
+    }
     fn place_ghosts(q: copilot.blueprints.domain.Order) -> str {
         copilot.infrastructure.Bridge.call("place_ghosts", std.json.encode(q))
     }

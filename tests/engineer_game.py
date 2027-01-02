@@ -9,20 +9,21 @@ from http_game import free_port
 from live_game import ROOT, launch
 
 
-def main():
+def run(scenario):
     binary = Path(os.environ["FACTORIO_BIN"]).resolve(strict=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         proc = launch(binary, work, secrets.token_hex(24), free_port(socket.SOCK_DGRAM),
-                      "done", (ROOT / "tests/engineer.lua").read_text())
+                      "done", (ROOT / "tests" / scenario).read_text())
         try:
             assert proc.wait(timeout=35) == 0, (work / "test.log").read_text()[-1400:]
         finally:
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
-    print("Codex engineer, remote work, supply priority, recall and combat isolation passed")
+    print(f"{scenario} passed")
 
 
 if __name__ == "__main__":
-    main()
+    run("equipment.lua")
+    run("engineer.lua")

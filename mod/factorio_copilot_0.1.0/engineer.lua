@@ -35,6 +35,7 @@ function M.get(player)
   if not pos or not M.known(player, pos) then error("No free position for Codex", 0) end
   bot = player.surface.create_entity{name=M.name, force=player.force, position=pos}
   if not bot then error("Could not create the Codex engineer", 0) end
+  bot.allow_dispatching_robots = false
   bot.destructible = false
   bot.operable = false
   bot.minable_flag = false
@@ -46,7 +47,22 @@ function M.get(player)
   return bot
 end
 
+function M.deployed(bot)
+  local cell = bot and bot.logistic_cell
+  local net = cell and cell.logistic_network
+  return net and #net.construction_robots or 0
+end
+
+function M.require_docked(bot)
+  if M.deployed(bot)>0 then
+    error("Robots in flight. Recall with dispatch=false and wait for in_flight=0.",0)
+  end
+end
+
 function M.move(player, bot, pos)
+  M.require_docked(bot)
+  -- Dispatch permission belongs to the previous site.
+  bot.allow_dispatching_robots = false
   if not pos or not M.known(player,pos) or bot.surface ~= player.surface
       or not bot.teleport(pos, player.surface, false, false, defines.build_check_type.manual) then
     error("Codex could not reach an explored position on this surface", 0)
@@ -62,6 +78,8 @@ function M.visit(player, bot, entity)
 end
 
 function M.unload(player,bot)
+  bot.allow_dispatching_robots = false
+  M.require_docked(bot)
   M.visit(player,bot,player.character)
   return player.get_main_inventory().transfer_from_inventory(bot.get_main_inventory())
 end

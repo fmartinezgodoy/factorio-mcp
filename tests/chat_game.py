@@ -46,7 +46,7 @@ script.on_nth_tick(17, function()
   local frame = player.gui.screen.copilot_panel
   if not frame or not frame.review or not frame.review.visible then return end
   decisions = decisions + 1
-  assert(decisions <= 4 and not frame.entry.visible)
+  assert(decisions <= 6 and not frame.entry.visible)
   if decisions == 1 then
     assert(frame.transcript.children[1].caption[1] == "copilot-chat.craft_items")
     assert(player.get_item_count("transport-belt") == 23 and player.crafting_queue_size == 0)
@@ -61,14 +61,26 @@ script.on_nth_tick(17, function()
     assert(engineer.current(player).get_item_count("transport-belt") == 4)
     assert(player.crafting_queue_size == 0)
     assert(player.surface.count_entities_filtered{name="transport-belt"} == 0)
-  else
+  elseif decisions == 4 then
     assert(player.position.x == -10 and player_actions.remaining(player) == 0)
     assert(player.get_item_count("transport-belt") == 0)
     assert(player.surface.count_entities_filtered{name="transport-belt"} == 27)
     assert(player.get_item_count("stone-furnace") == 0)
     assert(player.surface.find_entity("stone-furnace", {4,0}))
+    local pack = player.get_main_inventory()
+    for _,name in ipairs{"power-armor","personal-roboport-equipment","fission-reactor-equipment",
+        "construction-robot","transport-belt"} do
+      assert(pack.insert{name=name,count=1}==1)
+    end
+  elseif decisions == 5 then
+    assert(frame.transcript.children[1].caption[1]=="copilot-chat.equip_engineer")
+    assert(player.get_main_inventory().get_item_count("power-armor")==1)
+  else
+    assert(frame.transcript.children[1].caption[1]=="copilot-chat.deploy_robots")
+    assert(frame.transcript.children[4].caption[1]=="copilot-chat.dispatch_on")
+    assert(engineer.current(player).grid and not engineer.current(player).allow_dispatching_robots)
   end
-  assert(player.surface.count_entities_filtered{name="entity-ghost"} == 0)
+  assert(player.surface.count_entities_filtered{name="entity-ghost"} == (decisions>4 and 1 or 0))
   local target = decisions == 2 and frame.review.reject or frame.review.approve
   script.get_event_handler(defines.events.on_gui_click){
     name=defines.events.on_gui_click, element=target, player_index=player.index,
@@ -98,8 +110,10 @@ script.on_nth_tick(61, function()
   elseif #history >= 2 and #history % 2 == 0 then
     assert(history[#history].text == "Respuesta " .. step, tostring(history[#history].text))
     if #history == 6 and not history[6].local_echo and not storage.notified then
-      assert(decisions == 4)
-      assert(game.connected_players[1].surface.count_entities_filtered{name="entity-ghost"} == 1)
+      assert(decisions == 6)
+      local surface = game.connected_players[1].surface
+      assert(surface.count_entities_filtered{name="entity-ghost"} == 0)
+      assert(surface.count_entities_filtered{name="transport-belt"} == 28)
       storage.notified = true
       chat.toggle(game.connected_players[1])
       helpers.write_file("desktop-ready", "ready")
@@ -135,9 +149,19 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             args = dict(entities=[dict(name="transport-belt", x=6.5, y=1.5, direction=4)], confirm=True)
             item = dict(type="function_call", id=f"fc_{count}", namespace="mcp__factorio",
                         name="request_place_ghosts", call_id=f"proposal{count}", arguments=json.dumps(args))
+        elif count == 9:
+            args = dict(armor="power-armor", robots=1, dispatch=False, confirm=True,
+                        install=[dict(name=name, count=1) for name in
+                                 ("personal-roboport-equipment", "fission-reactor-equipment")])
+            item = dict(type="function_call", id="fc_equip", namespace="mcp__factorio",
+                        name="request_equip_engineer", call_id="equip", arguments=json.dumps(args))
+        elif count == 10:
+            args = dict(entities=[dict(name="transport-belt", x=6.5, y=1.5, direction=4)], confirm=True)
+            item = dict(type="function_call", id="fc_deploy", namespace="mcp__factorio",
+                        name="request_deploy_robots", call_id="deploy", arguments=json.dumps(args))
         else:
             item = dict(type="message", id=f"msg_{count}", role="assistant",
-                        content=[dict(type="output_text", text=f"Respuesta {(count - 3) // 2}")])
+                        content=[dict(type="output_text", text=f"Respuesta {(count - 3) // 2 if count < 9 else (count - 5) // 2}")])
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
@@ -222,7 +246,7 @@ def test(root, server):
         assert association["shared"]
         desktop_turn(env, association["thread"])
         assert game.wait(timeout=34) == 0, (root / "world/test.log").read_text()[-1200:]
-        assert len(server.calls) == 11
+        assert len(server.calls) == 13
         assert "De vuelta" in json.dumps(server.calls[-1])
         assert "Pregunta local 2" in json.dumps(server.calls[-1]) and "Desde Codex" in json.dumps(server.calls[-1])
         assert "transport-belt" in json.dumps(server.calls[1][-1])
@@ -234,6 +258,8 @@ def test(root, server):
         assert "work_position" in placed
         assert "placed" in placed and "complete" in placed and "28" in placed, placed[:500]
         assert "placed" in json.dumps(server.calls[8][-1])
+        assert "power-armor" in json.dumps(server.calls[9][-1])
+        assert "ghosts_placed" in json.dumps(server.calls[10][-1])
         history = json.dumps(server.calls[5])
         assert "Pregunta local 0" in history and "Pregunta local 1" in history
         assert len(list((root / "factorio-mcp/threads").glob("*.json"))) == 1
@@ -252,4 +278,4 @@ if __name__ == "__main__":
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         test(Path(d), srv)
         srv.shutdown()
-    print("In-game widgets, hand crafting, rejected batch, independent engineer teleport, 28 real placements, ghosts and shared desktop turn passed")
+    print("In-game widgets, hand crafting, rejected batch, independent engineer teleport, 28 direct placements, equipment, robot construction and shared desktop turn passed")

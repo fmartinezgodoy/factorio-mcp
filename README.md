@@ -30,13 +30,43 @@ The blue character labeled **Codex** appears when it starts its first physical j
 
 ### Where materials come from
 
-Approving a crafting or construction order also authorizes Codex to collect the materials it needs. The mod checks stock again when the job starts and draws only the required quantities, in order.
+Approving an equipment, crafting, or construction order also authorizes Codex to collect the materials it needs. The mod checks stock again when the job starts and draws only the required quantities, in order.
 
 1. **The engineer's inventory.**
 2. **Your team's chests** in explored areas of the current surface. Codex uses regular chests, storage chests, and active and passive provider chests. It skips requester and buffer chests, inoperable chests, and chests marked for deconstruction. It leaves machines, vehicles, and wagons alone.
 3. **Your main inventory.** If supplies still fall short, Codex comes to you and takes the remaining items without a separate prompt.
 
 Jobs consume real, normal-quality items. Inspections and previews leave inventories untouched. Codex keeps recovered materials and spare items. Type `/codex-return` in the Factorio console to collect them. If your inventory fills up, Codex keeps the rest. Its crafting queue continues to run.
+
+### Equip the engineer and use construction robots
+
+> “Equip your spare power armor with a fission reactor, a personal roboport and a battery. Pick up ten construction robots and leave dispatch off.”
+
+In independent mode, one approval covers the suit, modules and robots. Codex checks the fit before collecting items. It can use a spare suit from your backpack but leaves your worn armor and its grid alone. The engineer only accepts normal-quality utility equipment, including on suits that already have modules. Weapons, personal lasers and discharge equipment are excluded.
+
+For example, send this order to `equip_engineer` or use `request_equip_engineer` in chat.
+
+```json
+{
+  "armor": "power-armor",
+  "install": [
+    {"name": "fission-reactor-equipment", "count": 1},
+    {"name": "personal-roboport-equipment", "count": 1},
+    {"name": "battery-equipment", "count": 1}
+  ],
+  "robots": 10,
+  "dispatch": false,
+  "confirm": true
+}
+```
+
+> “Use your robots to finish the belt ghosts next to the smelters. Check what they built and call them back.”
+
+Preview the layout and approve one `deploy_robots` batch within reach of a single stop. Codex collects the building materials, moves to the site, keeps matching ghosts, places missing ones and enables its personal roboport. Factorio handles charging, flight and construction. Solar panels need light and an empty battery needs a power source. Check `inspect_area` for the finished structures. A successful dispatch only confirms that the order was submitted.
+
+**While dispatch is on, Factorio can also assign other nearby allied jobs**, including repairs and deconstruction. To recall robots, send `{"dispatch":false,"confirm":true}` to `equip_engineer`. Wait until `inspect_equipment` reports `in_flight=0` before moving, unloading or changing equipment. A work jump turns dispatch off at the new site unless the order explicitly deploys robots there. Switching to classic mode also turns it off.
+
+To recover the suit and its installed modules, ask Codex to stow its armor with `armor="none"`, then use `/codex-return`. The command alone returns backpack contents and leaves worn armor equipped.
 
 ### Working at a distance
 
@@ -111,7 +141,7 @@ The desktop app uses its own permissions and tools. Sharing a thread does not re
 | --- | --- |
 | `FACTORIO_MODE=advisor ./play` | Inspect the game, the engineer, and the crafting queue. Calculate production and preview blueprints. |
 | `FACTORIO_MODE=architect ./play` | All advisor tools, plus blueprint delivery and ghost placement. |
-| `./play` | The default `builder` mode adds handcrafting, construction, dismantling, ghost cancellation, positioning, and emergency teleportation. |
+| `./play` | The default `builder` mode adds engineer equipment, construction robots, handcrafting, construction, dismantling, ghost cancellation, positioning, and emergency teleportation. |
 | `FACTORIO_ALLOW_LUA=1 ./play` | Add read-only Lua to the selected mode. Also enable **Allow read-only Lua expressions** in the mod settings. |
 
 With `./play --chat`, tools that require review use the `request_` prefix and appear only when the selected mode allows them. The CLI can submit these requests without opening another approval prompt in the terminal. The mod keeps the original arguments in memory until you click and checks the game state again before acting. Older versions of the mod may reject these requests.
@@ -128,6 +158,7 @@ Keep the pairing token private. Anyone with direct UDP access and the token can 
 | --- | --- |
 | `inspect_inventory` | Returns the player's position, surface, game tick, items by quality, and remaining emergency teleport cooldown. |
 | `inspect_engineer` | Reports whether independent mode is `enabled`, whether Codex is present on this surface, its position, inventory, and queue size. |
+| `inspect_equipment` | Returns armor, grid size, `modules` with zero-based coordinates and joules, `specs`, battery charge, `dispatch`, `stowed`, `in_flight`, `radius`, `robot_limit` and available normal gear. Stock counts include spare suits before checking their contents. |
 | `inspect_crafting` | Optionally pass up to 16 names in `recipes`. Returns the active worker's queue, final items already queued (`queued_items`, excluding prerequisites), and the quantity each recipe could produce now (`craftable_items`). Independent mode estimates up to the order limit. Set `wait_seconds` from 0 to 15 to wait for the queue to empty. |
 | `inspect_area` | Supply both `x` and `y` or omit both to center on the player. Optionally set `radius` from 1 to 32 and filter by `name`. Returns friendly and neutral entities in explored areas, or visible areas in classic mode, with `unit_number` when available. Ghosts have `name="entity-ghost"` and store the building name in `ghost`. |
 | `inspect_machine` | Pass `x` and `y` to inspect status, power, inventories, fluids, and recipe where applicable. |
@@ -140,6 +171,8 @@ Keep the pairing token private. Anyone with direct UDP access and the token can 
 
 | Tool | Arguments and behavior |
 | --- | --- |
+| `equip_engineer` | Independent mode. Pass `confirm` and any of `armor`, `install` (additional items by `name` and `count`), `remove` (current module `name`, `x`, `y`), `robots` (minimum to carry, 1–100), or `dispatch` (defaults to false). Remove modules before changing suits. Use `request_equip_engineer` in chat. |
+| `deploy_robots` | Independent mode. Pass blueprint `entities` and `confirm`. Check `ghosts_placed`, `existing_ghosts` and `dispatch`. Verify construction separately. In chat, use `request_deploy_robots` once per turn for the entire job. |
 | `craft_items` | Pass `confirm` and 1–16 entries in `items`. Each entry takes a `recipe` and a `count` of 1–1,000 additional output items. Supports unlocked handcrafting recipes with a single product and a fixed yield. In chat, use `request_craft_items`. |
 | `deliver_blueprint` | Pass `entities` to put a blueprint on the player's empty cursor. |
 | `place_ghosts` | Pass `entities` and `confirm`. Keeps matching ghosts (`existing_ghosts`) and places missing ones (`placed`). Check `complete`. Robots can start building immediately. |

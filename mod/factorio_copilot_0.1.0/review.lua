@@ -2,7 +2,8 @@
 local M = {lifetime = 3000, heartbeat_limit = 300}
 local crafting = require("crafting")
 local engineer = require("engineer")
-local allowed = {craft_items=true, remove_entities=true, deliver_blueprint=true, place_ghosts=true, build_entities=true, teleport=true, run_lua=true}
+local equipment = require("equipment")
+local allowed = {equip_engineer=true, deploy_robots=true, craft_items=true, remove_entities=true, deliver_blueprint=true, place_ghosts=true, build_entities=true, teleport=true, run_lua=true}
 
 local function describe(row)
   local text = row.name .. "  (" .. row.x .. ", " .. row.y .. ")  " ..
@@ -17,7 +18,9 @@ function M.create(player, action, args, nonce, destination)
     error("Invalid proposal", 0)
   end
   local rows = {}
-  if action == "run_lua" then
+  if action == "equip_engineer" then
+    rows = equipment.preflight(player,args).rows
+  elseif action == "run_lua" then
     if not player.mod_settings["copilot-allow-lua"].value or type(args.code) ~= "string"
         or #args.code > 512 then error("Read-only Lua is disabled or invalid", 0) end
     rows[1] = args.code
@@ -72,7 +75,10 @@ function M.display(frame, review, paragraph)
   elseif review.destination then
     paragraph(list, {review.independent and "copilot-chat.codex_jump" or "copilot-chat.work_jump", review.destination.x, review.destination.y})
   end
-  if review.action == "craft_items" then
+  if review.action == "equip_engineer" or review.action == "deploy_robots" then
+    if review.action == "deploy_robots" then paragraph(list, {"copilot-chat.dispatch_on"}) end
+    paragraph(list, {"copilot-chat.codex_supply"})
+  elseif review.action == "craft_items" then
     paragraph(list, {review.independent and "copilot-chat.codex_craft" or "copilot-chat.craft_info"})
   elseif review.action == "remove_entities" then
     local ghosts = 0

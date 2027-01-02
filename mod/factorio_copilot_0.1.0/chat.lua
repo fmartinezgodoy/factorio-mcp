@@ -260,11 +260,12 @@ function M.propose(player, action, args, nonce, destination)
   if not M.matches(args.copilot_turn) or pending.review or not player.character then
     error("Inactive turn or approval already pending", 0)
   end
-  if action == "build_entities" and pending.build_requested then
+  local build = action == "build_entities" or action == "deploy_robots"
+  if build and pending.build_requested then
     error("Only one build proposal per turn. Inspect the results and wait for the player.", 0)
   end
   pending.review = review.create(player, action, args, nonce, destination)
-  if action == "build_entities" then pending.build_requested = true end
+  if build then pending.build_requested = true end
   update_review(player, true)
   return {review_id=nonce}
 end

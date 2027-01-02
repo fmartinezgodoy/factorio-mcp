@@ -63,7 +63,13 @@ def checks(port, token, lua, mode):
     tools = request("tools/list", {})["tools"]
     names = {t["name"] for t in tools}
     assert ("run_lua" in names) == lua
-    assert len(names) == {"advisor": 9, "architect": 11, "builder": 16}[mode] + int(lua)
+    assert len(names) == {"advisor": 10, "architect": 12, "builder": 19}[mode] + int(lua)
+    assert not tool("inspect_equipment")["enabled"]
+    for name in ("equip_engineer", "deploy_robots"):
+        assert (name in names) == (mode == "builder")
+    if mode == "builder":
+        tool("equip_engineer", dispatch=False, confirm=True, reject=True)
+        tool("deploy_robots", entities=[dict(name="transport-belt", x=4.5, y=1.5)], confirm=True, reject=True)
     assert not tool("inspect_engineer")["enabled"]
     assert "inspect_crafting" in names and tool("inspect_crafting")["queue_size"] == 0
     assert ("craft_items" in names) == (mode == "builder")

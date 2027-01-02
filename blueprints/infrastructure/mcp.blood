@@ -1,20 +1,27 @@
 namespace copilot.blueprints.infrastructure
 
-pub fn register(mut tools: Vec<mcp.Tool>, allow_changes: bool) fails { mcp.Error } {
+pub fn register(mut tools: Vec<mcp.Tool>, mode: copilot.Mode) fails { mcp.Error } {
     let layout_schema = r#"{"type":"object","properties":{"entities":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"direction":{"type":"integer","enum":[0,4,8,12]},"recipe":{"type":"string","minLength":1,"maxLength":200},"belt_type":{"type":"string","enum":["input","output"]}},"required":["name","x","y"],"additionalProperties":false}}},"required":["entities"],"additionalProperties":false}"#
     tools.push(copilot.infrastructure.tool(
         "preview_blueprint", r#"Validate a layout and return material costs and export string when small. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, explored sites (visible in legacy mode) that are empty or contain matching friendly ghosts, <= 8 KiB per request."#,
         layout_schema, true,
     )?)
-    if !allow_changes { return }
+    if mode == .Advisor { return }
     tools.push(copilot.infrastructure.tool(
         "deliver_blueprint", r#"Give the player the proposed blueprint for manual placement. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, explored sites (visible in legacy mode) that are empty or contain matching friendly ghosts, <= 8 KiB per request."#,
         layout_schema, false,
     )?)
+    let order_schema = r#"{"type":"object","properties":{"entities":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"direction":{"type":"integer","enum":[0,4,8,12]},"recipe":{"type":"string","minLength":1,"maxLength":200},"belt_type":{"type":"string","enum":["input","output"]}},"required":["name","x","y"],"additionalProperties":false}},"confirm":{"type":"boolean","const":true}},"required":["entities","confirm"],"additionalProperties":false}"#
     tools.push(copilot.infrastructure.tool(
         "place_ghosts", r#"After explicit approval place construction ghosts. Bots may start immediately. Absolute tile centers (odd size .5, even integer). Direction 0/4/8/12 = N/E/S/W. Use unlocked items, explored sites (visible in legacy mode) that are empty or contain matching friendly ghosts, <= 8 KiB per request."#,
-        r#"{"type":"object","properties":{"entities":{"type":"array","minItems":1,"maxItems":128,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"number","minimum":-1000000,"maximum":1000000},"y":{"type":"number","minimum":-1000000,"maximum":1000000},"direction":{"type":"integer","enum":[0,4,8,12]},"recipe":{"type":"string","minLength":1,"maxLength":200},"belt_type":{"type":"string","enum":["input","output"]}},"required":["name","x","y"],"additionalProperties":false}},"confirm":{"type":"boolean","const":true}},"required":["entities","confirm"],"additionalProperties":false}"#, false,
+        order_schema, false,
     )?)
+    if mode == .Builder {
+        tools.push(copilot.infrastructure.tool(
+            "deploy_robots", r#"Independent Codex with personal roboport, power and construction robots. After preview, collect materials and move to one explored stop covering the entire layout. Place missing ghosts and enable native dispatch, including other nearby jobs. Asynchronous. Check inspect_area and inspect_equipment before moving. Recall via equip_engineer dispatch=false."#,
+            order_schema, false,
+        )?)
+    }
 }
 
 pub fn preview_blueprint(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {
@@ -23,6 +30,10 @@ pub fn preview_blueprint(raw: str) -> str needs { copilot.blueprints.domain.Port
 
 pub fn deliver_blueprint(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {
     copilot.blueprints.application.deliver_blueprint(std.json.decode<copilot.blueprints.domain.Layout>(raw)?)
+}
+
+pub fn deploy_robots(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {
+    copilot.blueprints.application.deploy_robots(std.json.decode<copilot.blueprints.domain.Order>(raw)?)
 }
 
 pub fn place_ghosts(raw: str) -> str needs { copilot.blueprints.domain.Port } fails { std.json.Bad } {

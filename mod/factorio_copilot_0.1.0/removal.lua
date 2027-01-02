@@ -44,6 +44,7 @@ function M.preflight(player, args, after_move)
   check(type(rows) == "table" and #rows > 0 and #rows <= 64, "Expected 1-64 targets")
   local seen, outside = {}, false
   local independent = engineer.enabled(player)
+  if independent then engineer.require_docked(engineer.current(player)) end
   local allow_move = independent or (args.auto_position == true and not after_move)
   for i, row in ipairs(rows) do
     local e = target(player, row, i, allow_move, independent and engineer.current(player) or nil)

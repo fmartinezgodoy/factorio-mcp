@@ -27,5 +27,6 @@ pub struct Order {
 pub service Port {
     fn preview_blueprint(q: Layout) -> str
     fn deliver_blueprint(q: Layout) -> str
+    fn deploy_robots(q: Order) -> str
     fn place_ghosts(q: Order) -> str
 }

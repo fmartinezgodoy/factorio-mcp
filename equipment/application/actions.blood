@@ -1,0 +1,60 @@
+namespace copilot.equipment.application
+
+pub fn inspect(q: copilot.equipment.domain.Query) -> str needs { copilot.equipment.domain.Port } {
+    copilot.equipment.domain.Port.inspect(q)
+}
+
+pub fn equip(order: copilot.equipment.domain.Order) -> str needs { copilot.equipment.domain.Port } {
+    if !order.confirm { return "ERROR: explicit confirmation required" }
+    if order.armor is .Some(name) {
+        if !copilot.valid_name(name) { return "ERROR: invalid armor" }
+    }
+    if order.robots is .Some(count) {
+        if count == 0 || count > 100 { return "ERROR: request 1-100 construction robots" }
+    }
+    let total: u64 = 0
+    if order.install is .Some(rows) {
+        for row in rows {
+            if !copilot.valid_name(row.name) || row.count == 0 || row.count > 100 || total + row.count > 100 {
+                return "ERROR: install 1-100 equipment items"
+            }
+            total += row.count
+        }
+    }
+    if order.remove is .Some(rows) {
+        if rows.len() > 100 { return "ERROR: remove at most 100 equipment items" }
+        for row in rows {
+            if !copilot.valid_name(row.name) || row.x > 99 || row.y > 99 {
+                return "ERROR: use the name and grid coordinates from inspect_equipment"
+            }
+            total += 1
+        }
+    }
+    if total == 0 && order.armor.is_none() && order.robots.is_none() && order.dispatch.is_none() {
+        return "ERROR: empty equipment order"
+    }
+    copilot.equipment.domain.Port.equip(order)
+}
+
+priv layer Gear: copilot.equipment.domain.Port {
+    fn inspect(q: copilot.equipment.domain.Query) -> str { "ok" }
+    fn equip(order: copilot.equipment.domain.Order) -> str { std.json.encode(order) }
+}
+
+test "require confirmation, preserve explicit recall and bound equipment orders" {
+    provide { Gear } {
+        let q = copilot.equipment.domain.Order {
+            armor: .None, install: .None, remove: .None, robots: .None, dispatch: .Some(false), confirm: false,
+        }
+        assert equip(q).starts_with("ERROR:")
+        q.confirm = true
+        assert equip(q).contains(r#""dispatch":false"#)
+        q.dispatch = .None
+        assert equip(q).starts_with("ERROR:")
+        q.robots = .Some(101)
+        assert equip(q).starts_with("ERROR:")
+        q.robots = .Some(10)
+        q.install = .Some([copilot.equipment.domain.Module { name: "battery-equipment", count: 1 }])
+        assert !equip(q).starts_with("ERROR:")
+    }
+}

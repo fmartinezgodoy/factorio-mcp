@@ -208,6 +208,7 @@ function M.preflight(player, args, after_move)
     check(row.recipe == nil and row.belt_type == nil, "Use a blueprint for recipe or belt_type")
   end
   if independent then
+    engineer.require_docked(engineer.current(player))
     local stock = supplies.stock(player)
     local name, qty = next(supplies.missing(stock,plan.items))
     if name then error("Missing normal-quality " .. name .. ": " .. qty, 0) end
@@ -306,7 +307,53 @@ local function blueprint(action, player, plan, stack)
   return result
 end
 
+-- Use one stop for a personal network. Factorio owns charging, job selection,
+-- travel and actual construction, including any other nearby allied orders.
+function M.robot_preflight(player,args)
+  check(engineer.enabled(player) and player.controller_type == defines.controllers.character
+    and player.character and not player.cheat_mode and args.confirm==true,
+    "Requires a confirmed independent engineer order")
+  local bot = engineer.current(player)
+  engineer.require_docked(bot)
+  check(bot and bot.grid,"Equip Codex with armor and a personal roboport first")
+  check(bot.get_main_inventory().get_item_count{name="construction-robot",quality="normal"}>0,
+    "Collect construction robots with equip_engineer first")
+  local radius, power = 0, bot.grid.available_in_batteries>0
+  for _,e in ipairs(bot.grid.equipment) do
+    if e.type=="roboport-equipment" then
+      radius = math.max(radius,e.prototype.logistic_parameters.construction_radius)
+      power = power or e.energy>0
+    elseif e.type=="generator-equipment" or e.type=="solar-panel-equipment" then
+      power = true
+    end
+  end
+  check(radius>0 and power,"Install a personal roboport and a power source first")
+  local cell = bot.logistic_cell
+  if cell and cell.construction_radius>0 then radius = cell.construction_radius end
+  local plan = validate(player,args.entities)
+  local pos = work.find(player,args.entities,radius,plan.tiles)
+  check(pos,"No single explored stop covers this layout within the personal roboport radius")
+  local stock = supplies.stock(player)
+  local name,qty = next(supplies.missing(stock,plan.items))
+  if name then error("Missing normal-quality " .. name .. ": " .. qty,0) end
+  return pos,stock,plan.items
+end
+
+local function deploy(player,args,review)
+  local pos,stock,items = M.robot_preflight(player,args)
+  work.check(pos,review)
+  local bot = engineer.get(player)
+  bot.allow_dispatching_robots = false
+  local report = supplies.collect(player,bot,stock,items)
+  engineer.move(player,bot,pos)
+  local result = M.handle("place_ghosts",player,args)
+  bot.allow_dispatching_robots = result.complete
+  return {work_position=pos,supplies=report,ghosts_placed=result.placed,
+    existing_ghosts=result.existing_ghosts,dispatch=result.complete,construction_verified=false}
+end
+
 function M.handle(action, player, args, review)
+  if action == "deploy_robots" then return deploy(player,args,review) end
   check(player.controller_type == defines.controllers.character and player.character and
     not player.cheat_mode, "Requires normal character control")
   if action == "place_ghosts" or action == "build_entity" then

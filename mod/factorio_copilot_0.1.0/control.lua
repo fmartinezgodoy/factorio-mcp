@@ -1,5 +1,6 @@
 local chat = require("chat")
 local engineer = require("engineer")
+local equipment = require("equipment")
 local removal = require("removal")
 local crafting = require("crafting")
 local inspection = require("inspection")
@@ -9,14 +10,17 @@ local expressions = require("expressions")
 
 local max_packet = 8192
 local blueprint_actions = {
+  deploy_robots = true,
   preview_blueprint = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true
 }
-local mutations = {craft_items = true, remove_entities = true, teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true}
+local mutations = {equip_engineer = true, deploy_robots = true, craft_items = true, remove_entities = true, teleport = true, deliver_blueprint = true, place_ghosts = true, build_entity = true, build_entities = true}
 
 local function perform(action, player, args, review)
   if not player.character or player.controller_type ~= defines.controllers.character then
     error("Return to your character to use the copilot.", 0)
   end
+  if action == "inspect_equipment" then return equipment.inspect(player) end
+  if action == "equip_engineer" then return equipment.run(player,args) end
   if inspection[action] then return inspection[action](player, args) end
   if action == "inspect_crafting" then return crafting.inspect(player, args) end
   if action == "craft_items" then return crafting.run(player, args) end
@@ -38,6 +42,7 @@ local function execute(action, player, args, nonce)
   if action == "chat_answer" then return chat.answer(player, args) end
   if action:sub(1, 8) == "request_" then
     local destination
+    if action == "request_deploy_robots" then destination = blueprints.robot_preflight(player,args) end
     if action == "request_remove_entities" then destination = removal.preflight(player, args) end
     if action == "request_build_entities" then destination = blueprints.preflight(player, args) end
     return chat.propose(player, action:sub(9), args, nonce, destination)
@@ -109,6 +114,20 @@ script.on_nth_tick(6, function()
     log("Factorio MCP socket unavailable. Restart with --enable-lua-udp PORT.")
   end
 end)
+
+if defines.events.on_runtime_mod_setting_changed then
+  script.on_event(defines.events.on_runtime_mod_setting_changed,function(event)
+    if event.setting ~= "copilot-independent" or not event.player_index then return end
+    local player = game.get_player(event.player_index)
+    if not player or engineer.enabled(player) then return end
+    local prefix = player.index .. ":"
+    for key,bot in pairs(storage.engineers or {}) do
+      if key:sub(1,#prefix)==prefix and bot.valid and not bot.player then
+        bot.allow_dispatching_robots = false
+      end
+    end
+  end)
+end
 
 -- Player-only recovery of dismantled pieces, surplus crafts and unused supplies.
 if commands then

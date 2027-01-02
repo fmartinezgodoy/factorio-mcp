@@ -1,0 +1,21 @@
+namespace copilot.equipment.infrastructure
+
+pub fn register(mut tools: Vec<mcp.Tool>, builder: bool) fails { mcp.Error } {
+    tools.push(copilot.infrastructure.tool(
+        "inspect_equipment", r#"Check Codex's armor, grid coordinates, energy in joules, personal roboport, stowed and flying construction robots and available normal gear across inventory, chests and the player backpack. Does not spawn Codex."#,
+        r#"{"type":"object","properties":{},"additionalProperties":false}"#, true,
+    )?)
+    if !builder { return }
+    tools.push(copilot.infrastructure.tool(
+        "equip_engineer", r#"Independent Codex only. Inspect equipment first. Supply a spare armor name or none to stow it intact. Install additional utility equipment (e.g. fission-reactor-equipment, personal-roboport-equipment, battery-equipment) with automatic placement. Remove by inspected name and top-left coordinates on the current armor. robots is the minimum number of stowed construction robots to collect. Uses real normal items, never worn player gear. Grid edits leave dispatch off unless requested. dispatch=true allows ALL nearby allied robot jobs including deconstruction. Send dispatch=false alone to recall, then wait for in_flight=0 before moving or changing gear."#,
+        r#"{"type":"object","properties":{"armor":{"type":"string","minLength":1,"maxLength":200},"install":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"count":{"type":"integer","minimum":1,"maximum":100}},"required":["name","count"],"additionalProperties":false}},"remove":{"type":"array","minItems":1,"maxItems":100,"items":{"type":"object","properties":{"name":{"type":"string","minLength":1,"maxLength":200},"x":{"type":"integer","minimum":0,"maximum":99},"y":{"type":"integer","minimum":0,"maximum":99}},"required":["name","x","y"],"additionalProperties":false}},"robots":{"type":"integer","minimum":1,"maximum":100},"dispatch":{"type":"boolean"},"confirm":{"type":"boolean","const":true}},"required":["confirm"],"additionalProperties":false}"#, false,
+    )?)
+}
+
+pub fn inspect(raw: str) -> str needs { copilot.equipment.domain.Port } fails { std.json.Bad } {
+    copilot.equipment.application.inspect(std.json.decode<copilot.equipment.domain.Query>(raw)?)
+}
+
+pub fn equip(raw: str) -> str needs { copilot.equipment.domain.Port } fails { std.json.Bad } {
+    copilot.equipment.application.equip(std.json.decode<copilot.equipment.domain.Order>(raw)?)
+}

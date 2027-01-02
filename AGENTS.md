@@ -38,6 +38,12 @@ Use `inspect_engineer` for Codex and `inspect_inventory` for the player. In inde
 
 Keep the engineer passive, unarmed, immune to damage, and excluded from military targeting. It must have no player controller. Do not add combat APIs. Transfer real item stacks, preserve items on failure, and check reach at each stop. Avoid scanning chests every tick. Players can recover materials with `/codex-return`.
 
+### Equipment and construction robots
+
+Inspect `inspect_equipment` before changing the independent engineer's gear. Use one `request_equip_engineer` order for the suit, additional utility equipment and the minimum number of construction robots. Leave the player's worn equipment alone. Reject combat gear even on preloaded suits.
+
+For a robot build, preview first and use `request_deploy_robots` once for the full layout within one stop. This shares the one-build limit with direct construction. Explain that native dispatch can also service nearby allied jobs. Verify completed structures with `inspect_area`. Recall with `request_equip_engineer` and `dispatch=false`, then check `in_flight=0` before jumping, unloading or changing equipment.
+
 ### Handcrafting
 
 When materials are missing, query `inspect_crafting` by recipe. Subtract final items already in the queue. Submit all remaining handcraftable items in a single order using `request_craft_items` in chat or `craft_items` in the terminal. Specify output quantities. Factorio reserves ingredients and crafts intermediates.

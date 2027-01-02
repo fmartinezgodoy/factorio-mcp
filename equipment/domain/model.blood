@@ -1,0 +1,37 @@
+namespace copilot.equipment.domain
+
+@derive(Copy, std.Json)
+pub struct Query {}
+
+@derive(std.Json)
+pub struct Module {
+    pub name: str
+    pub count: u64
+}
+
+@derive(std.Json)
+pub struct Installed {
+    pub name: str
+    pub x: u64
+    pub y: u64
+}
+
+@derive(std.Json)
+pub struct Order {
+    @std.Json(omit_empty: true)
+    pub armor: Option<str>
+    @std.Json(omit_empty: true)
+    pub install: Option<Vec<Module>>
+    @std.Json(omit_empty: true)
+    pub remove: Option<Vec<Installed>>
+    @std.Json(omit_empty: true)
+    pub robots: Option<u64>
+    @std.Json(omit_empty: true)
+    pub dispatch: Option<bool>
+    pub confirm: bool
+}
+
+pub service Port {
+    fn inspect(q: Query) -> str
+    fn equip(order: Order) -> str
+}

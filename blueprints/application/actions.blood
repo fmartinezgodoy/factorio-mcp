@@ -21,6 +21,12 @@ pub fn deliver_blueprint(q: copilot.blueprints.domain.Layout) -> str needs { cop
     copilot.blueprints.domain.Port.deliver_blueprint(q)
 }
 
+pub fn deploy_robots(q: copilot.blueprints.domain.Order) -> str needs { copilot.blueprints.domain.Port } {
+    if !q.confirm { return "ERROR: explicit confirmation required" }
+    if !validate(q.entities) { return "ERROR: invalid layout (1-128 valid placements required)" }
+    copilot.blueprints.domain.Port.deploy_robots(q)
+}
+
 pub fn place_ghosts(q: copilot.blueprints.domain.Order) -> str needs { copilot.blueprints.domain.Port } {
     if !q.confirm { return "ERROR: explicit confirmation required" }
     if !validate(q.entities) { return "ERROR: invalid layout (1-128 valid placements required)" }

@@ -1,0 +1,10 @@
+namespace copilot.equipment.infrastructure
+
+pub layer Factorio: copilot.equipment.domain.Port needs { copilot.infrastructure.Bridge } {
+    fn inspect(q: copilot.equipment.domain.Query) -> str {
+        copilot.infrastructure.Bridge.call("inspect_equipment", std.json.encode(q))
+    }
+    fn equip(order: copilot.equipment.domain.Order) -> str {
+        copilot.infrastructure.Bridge.call("equip_engineer", std.json.encode(order))
+    }
+}
